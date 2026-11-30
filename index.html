@@ -3,139 +3,191 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>3D-Druck Preisrechner</title>
+  <title>Kalkulation – 3D-Druck Preisrechner</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <header class="kopf">
-    <h1>3D-Druck Preisrechner</h1>
-    <p>Selbstkosten, Gewinn und Endpreis für Ihren Druckauftrag</p>
-  </header>
+  <!-- ============ Navigationsleiste ============ -->
+  <nav class="navi" aria-label="Hauptnavigation">
+    <div class="navi-innen">
+      <a href="#/kalkulation" class="marke">
+        <span class="marke-symbol" aria-hidden="true">▲</span> 3D-Druck Preisrechner
+      </a>
+      <ul class="navi-links">
+        <li><a href="#/kalkulation" data-ziel="kalkulation">Kalkulation</a></li>
+        <li><a href="#/auftraege" data-ziel="auftraege">Aufträge <span class="zaehler" id="zaehler-auftraege" hidden></span></a></li>
+        <li><a href="#/angebote" data-ziel="angebote">Angebote <span class="zaehler" id="zaehler-angebote" hidden></span></a></li>
+        <li><a href="#/einstellungen" data-ziel="einstellungen">Einstellungen</a></li>
+      </ul>
+      <a href="#/einstellungen/datenspeicherung" id="navi-speicher" class="navi-speicher" title="">
+        <span class="punkt" aria-hidden="true"></span><span id="navi-speicher-text">…</span>
+      </a>
+    </div>
+  </nav>
 
-  <!-- ============ Datendatei ============ -->
-  <section class="dateileiste" aria-label="Datendatei">
-    <span id="datei-status" class="datei-status" role="status">Datendatei wird geprüft …</span>
-    <div class="dateileiste-knoepfe">
-      <button type="button" id="datei-verbinden" class="knopf knopf-haupt" hidden>Zugriff bestätigen</button>
-      <button type="button" id="datei-neu" class="knopf knopf-zweit" hidden>Neue Datei anlegen …</button>
-      <button type="button" id="datei-oeffnen" class="knopf knopf-zweit" hidden>Datei öffnen …</button>
-      <button type="button" id="datei-trennen" class="knopf knopf-leise" hidden>Trennen</button>
-      <button type="button" id="datei-export" class="knopf knopf-zweit" hidden>Daten herunterladen</button>
-      <button type="button" id="datei-import" class="knopf knopf-zweit" hidden>Daten laden …</button>
-      <input type="file" id="datei-import-input" accept=".json,application/json" hidden>
+  <!-- Hinweis, wenn der Zugriff auf die Datendatei bestätigt werden muss -->
+  <div id="zugriff-banner" class="banner" hidden>
+    <span>Die Datendatei <strong id="zugriff-dateiname"></strong> ist verbunden, der Zugriff muss aber nach dem Neustart des Browsers bestätigt werden.</span>
+    <button type="button" id="datei-verbinden" class="knopf knopf-haupt">Zugriff bestätigen</button>
+  </div>
+
+  <!-- ================================================================
+       Seite: Kalkulation
+       ================================================================ -->
+  <main>
+  <section class="seite" data-seite="kalkulation" aria-labelledby="titel-kalkulation">
+    <h1 id="titel-kalkulation" class="seiten-titel">Kalkulation</h1>
+
+    <div class="layout">
+      <!-- Eingaben -->
+      <section class="karte" aria-labelledby="titel-auftrag">
+        <div class="karte-kopf">
+          <h2 id="titel-auftrag">Druckobjekt</h2>
+          <button type="button" id="neuer-auftrag" class="knopf knopf-zweit">Neue Kalkulation</button>
+        </div>
+
+        <form id="auftrag-form" novalidate autocomplete="off">
+          <div class="feld">
+            <label for="bezeichnung">Bezeichnung <span class="optional">optional</span></label>
+            <input type="text" id="bezeichnung" placeholder="z. B. Halterung Kamera">
+          </div>
+
+          <div class="feld">
+            <label for="filament">Filament</label>
+            <div class="eingabe-zeile">
+              <select id="filament"></select>
+              <span id="preis-pro-gramm" class="nebenwert"></span>
+            </div>
+            <p id="kein-filament" class="hinweis-box" hidden>
+              Es ist noch kein Filament vorhanden.
+              <a href="#/einstellungen/filamente">Jetzt eines anlegen</a>
+            </p>
+          </div>
+
+          <div class="feld">
+            <label for="masse">Masse pro Stück</label>
+            <div class="eingabe"><input type="text" inputmode="decimal" id="masse" placeholder="0"><span class="einheit">g</span></div>
+            <small class="fehler" aria-live="polite"></small>
+          </div>
+
+          <div class="feld">
+            <label for="druckStunden">Druckzeit pro Stück</label>
+            <div class="eingabe-zeile">
+              <div class="eingabe"><input type="text" inputmode="decimal" id="druckStunden" placeholder="0" aria-label="Druckzeit Stunden"><span class="einheit">h</span></div>
+              <div class="eingabe"><input type="text" inputmode="numeric" id="druckMinuten" placeholder="0" aria-label="Druckzeit Minuten"><span class="einheit">min</span></div>
+            </div>
+            <small class="fehler" aria-live="polite"></small>
+          </div>
+
+          <div class="feld">
+            <label for="konstruktionStunden">Konstruktionszeit <span class="optional">einmal pro Auftrag</span></label>
+            <div class="eingabe-zeile">
+              <div class="eingabe"><input type="text" inputmode="decimal" id="konstruktionStunden" placeholder="0" aria-label="Konstruktionszeit Stunden"><span class="einheit">h</span></div>
+              <div class="eingabe"><input type="text" inputmode="numeric" id="konstruktionMinuten" placeholder="0" aria-label="Konstruktionszeit Minuten"><span class="einheit">min</span></div>
+            </div>
+            <small class="fehler" aria-live="polite"></small>
+          </div>
+
+          <div class="feld-paar">
+            <div class="feld">
+              <label for="stueckzahl">Stückzahl</label>
+              <div class="eingabe"><input type="text" inputmode="numeric" id="stueckzahl" value="1" placeholder="1"><span class="einheit">Stk.</span></div>
+              <small class="fehler" aria-live="polite"></small>
+            </div>
+            <div class="feld">
+              <label for="rabatt">Rabatt</label>
+              <div class="eingabe"><input type="text" inputmode="decimal" id="rabatt" value="0" placeholder="0"><span class="einheit">%</span></div>
+              <small class="fehler" aria-live="polite"></small>
+            </div>
+          </div>
+        </form>
+      </section>
+
+      <!-- Auswertung -->
+      <section class="karte" id="auswertung" aria-labelledby="titel-auswertung" aria-live="polite">
+        <div class="karte-kopf">
+          <h2 id="titel-auswertung">Auswertung</h2>
+          <span id="r-bezeichnung" class="nebenwert"></span>
+        </div>
+
+        <p id="auswertung-hinweis" class="hinweis-box" hidden></p>
+
+        <div class="endpreis-box">
+          <span class="endpreis-label">Kalkulierter Endpreis</span>
+          <span id="r-endpreis" class="endpreis" data-wert>–</span>
+          <span class="endpreis-stueck"><span id="r-stueck" data-wert>–</span> pro Stück (<span id="r-stueckzahl">1</span> Stk.)</span>
+        </div>
+
+        <p id="warnung" class="warnung" role="alert" hidden>Achtung: Der Preis liegt unter den Selbstkosten.</p>
+
+        <h3>Selbstkosten</h3>
+        <dl class="posten">
+          <div><dt>Materialkosten</dt><dd id="r-material" data-wert>–</dd></div>
+          <div><dt>Maschinenkosten</dt><dd id="r-maschine" data-wert>–</dd></div>
+          <div class="unterposten"><dt>Abnutzung</dt><dd id="r-abnutzung" data-wert>–</dd></div>
+          <div class="unterposten"><dt>Wartung</dt><dd id="r-wartung" data-wert>–</dd></div>
+          <div class="unterposten"><dt>Strom</dt><dd id="r-strom" data-wert>–</dd></div>
+          <div><dt>Konstruktionskosten</dt><dd id="r-konstruktion" data-wert>–</dd></div>
+          <div class="summe"><dt>Selbstkosten gesamt</dt><dd id="r-selbstkosten" data-wert>–</dd></div>
+        </dl>
+
+        <h3>Preis und Gewinn</h3>
+        <dl class="posten">
+          <div><dt>Listenpreis <span class="klein">(+ <span id="r-aufschlag">30 %</span> Aufschlag)</span></dt><dd id="r-listenpreis" data-wert>–</dd></div>
+          <div><dt>Rabatt <span class="klein">(<span id="r-rabatt-prozent">0 %</span>)</span></dt><dd id="r-rabatt" data-wert>–</dd></div>
+          <div class="summe"><dt>Endpreis</dt><dd id="r-endpreis-zeile" data-wert>–</dd></div>
+          <div class="gewinn-zeile"><dt>Gewinn <span class="klein">(<span id="r-gewinn-prozent">0 %</span> vom Endpreis)</span></dt><dd id="r-gewinn" data-wert>–</dd></div>
+        </dl>
+      </section>
+    </div>
+
+    <!-- Aktionen unter der Kalkulation -->
+    <div class="aktionen">
+      <p id="aktionen-hinweis" class="nebenwert">Geben Sie zuerst Masse oder Druckzeit ein.</p>
+      <div class="aktionen-knoepfe">
+        <button type="button" id="angebot-erstellen" class="knopf knopf-gross knopf-zweit" disabled>Angebot erstellen (PDF)</button>
+        <button type="button" id="auftrag-ausloesen" class="knopf knopf-gross knopf-haupt" disabled>Auftrag auslösen</button>
+      </div>
     </div>
   </section>
 
-  <main class="layout">
-    <!-- ============ Eingaben ============ -->
-    <section class="karte" aria-labelledby="titel-auftrag">
-      <div class="karte-kopf">
-        <h2 id="titel-auftrag">Auftrag</h2>
-        <button type="button" id="neuer-auftrag" class="knopf knopf-zweit">Neuer Auftrag</button>
+  <!-- ================================================================
+       Seite: Aufträge
+       ================================================================ -->
+  <section class="seite" data-seite="auftraege" aria-labelledby="titel-auftraege" hidden>
+    <div class="seiten-kopf">
+      <h1 id="titel-auftraege" class="seiten-titel">Aufträge</h1>
+      <div class="filter" role="group" aria-label="Aufträge filtern">
+        <label for="filter-auftraege" class="nebenwert">Anzeigen:</label>
+        <select id="filter-auftraege">
+          <option value="aktiv">Nicht abgeschlossen</option>
+          <option value="alle">Alle</option>
+        </select>
       </div>
+    </div>
+    <div id="kennzahlen-auftraege" class="kennzahlen"></div>
+    <div id="liste-auftraege" class="vorgang-liste"></div>
+  </section>
 
-      <form id="auftrag-form" novalidate autocomplete="off">
-        <div class="feld">
-          <label for="bezeichnung">Bezeichnung <span class="optional">optional</span></label>
-          <input type="text" id="bezeichnung" placeholder="z. B. Halterung Kamera">
-        </div>
+  <!-- ================================================================
+       Seite: Angebote
+       ================================================================ -->
+  <section class="seite" data-seite="angebote" aria-labelledby="titel-angebote" hidden>
+    <div class="seiten-kopf">
+      <h1 id="titel-angebote" class="seiten-titel">Angebote</h1>
+    </div>
+    <div id="liste-angebote" class="vorgang-liste"></div>
+  </section>
 
-        <div class="feld">
-          <label for="filament">Filament</label>
-          <div class="eingabe-zeile">
-            <select id="filament"></select>
-            <span id="preis-pro-gramm" class="nebenwert"></span>
-          </div>
-          <p id="kein-filament" class="hinweis-box" hidden>
-            Es ist noch kein Filament vorhanden.
-            <button type="button" id="zum-filament-anlegen" class="link-knopf">Jetzt eines anlegen</button>
-          </p>
-        </div>
+  <!-- ================================================================
+       Seite: Einstellungen
+       ================================================================ -->
+  <section class="seite" data-seite="einstellungen" aria-labelledby="titel-einstellungen" hidden>
+    <h1 id="titel-einstellungen" class="seiten-titel">Einstellungen</h1>
 
-        <div class="feld">
-          <label for="masse">Masse pro Stück</label>
-          <div class="eingabe"><input type="text" inputmode="decimal" id="masse" placeholder="0"><span class="einheit">g</span></div>
-          <small class="fehler" aria-live="polite"></small>
-        </div>
-
-        <div class="feld">
-          <label for="druckStunden">Druckzeit pro Stück</label>
-          <div class="eingabe-zeile">
-            <div class="eingabe"><input type="text" inputmode="decimal" id="druckStunden" placeholder="0" aria-label="Druckzeit Stunden"><span class="einheit">h</span></div>
-            <div class="eingabe"><input type="text" inputmode="numeric" id="druckMinuten" placeholder="0" aria-label="Druckzeit Minuten"><span class="einheit">min</span></div>
-          </div>
-          <small class="fehler" aria-live="polite"></small>
-        </div>
-
-        <div class="feld">
-          <label for="konstruktionStunden">Konstruktionszeit <span class="optional">einmal pro Auftrag</span></label>
-          <div class="eingabe-zeile">
-            <div class="eingabe"><input type="text" inputmode="decimal" id="konstruktionStunden" placeholder="0" aria-label="Konstruktionszeit Stunden"><span class="einheit">h</span></div>
-            <div class="eingabe"><input type="text" inputmode="numeric" id="konstruktionMinuten" placeholder="0" aria-label="Konstruktionszeit Minuten"><span class="einheit">min</span></div>
-          </div>
-          <small class="fehler" aria-live="polite"></small>
-        </div>
-
-        <div class="feld-paar">
-          <div class="feld">
-            <label for="stueckzahl">Stückzahl</label>
-            <div class="eingabe"><input type="text" inputmode="numeric" id="stueckzahl" value="1" placeholder="1"><span class="einheit">Stk.</span></div>
-            <small class="fehler" aria-live="polite"></small>
-          </div>
-          <div class="feld">
-            <label for="rabatt">Rabatt</label>
-            <div class="eingabe"><input type="text" inputmode="decimal" id="rabatt" value="0" placeholder="0"><span class="einheit">%</span></div>
-            <small class="fehler" aria-live="polite"></small>
-          </div>
-        </div>
-      </form>
-    </section>
-
-    <!-- ============ Auswertung ============ -->
-    <section class="karte" id="auswertung" aria-labelledby="titel-auswertung" aria-live="polite">
-      <div class="karte-kopf">
-        <h2 id="titel-auswertung">Auswertung</h2>
-        <span id="r-bezeichnung" class="nebenwert"></span>
-      </div>
-
-      <p id="auswertung-hinweis" class="hinweis-box" hidden></p>
-
-      <div class="endpreis-box">
-        <span class="endpreis-label">Kalkulierter Endpreis</span>
-        <span id="r-endpreis" class="endpreis" data-wert>–</span>
-        <span class="endpreis-stueck"><span id="r-stueck" data-wert>–</span> pro Stück (<span id="r-stueckzahl">1</span> Stk.)</span>
-      </div>
-
-      <p id="warnung" class="warnung" role="alert" hidden>Achtung: Der Preis liegt unter den Selbstkosten.</p>
-
-      <h3>Selbstkosten</h3>
-      <dl class="posten">
-        <div><dt>Materialkosten</dt><dd id="r-material" data-wert>–</dd></div>
-        <div><dt>Maschinenkosten</dt><dd id="r-maschine" data-wert>–</dd></div>
-        <div class="unterposten"><dt>Abnutzung</dt><dd id="r-abnutzung" data-wert>–</dd></div>
-        <div class="unterposten"><dt>Wartung</dt><dd id="r-wartung" data-wert>–</dd></div>
-        <div class="unterposten"><dt>Strom</dt><dd id="r-strom" data-wert>–</dd></div>
-        <div><dt>Konstruktionskosten</dt><dd id="r-konstruktion" data-wert>–</dd></div>
-        <div class="summe"><dt>Selbstkosten gesamt</dt><dd id="r-selbstkosten" data-wert>–</dd></div>
-      </dl>
-
-      <h3>Preis und Gewinn</h3>
-      <dl class="posten">
-        <div><dt>Listenpreis <span class="klein">(+ <span id="r-aufschlag">30 %</span> Aufschlag)</span></dt><dd id="r-listenpreis" data-wert>–</dd></div>
-        <div><dt>Rabatt <span class="klein">(<span id="r-rabatt-prozent">0 %</span>)</span></dt><dd id="r-rabatt" data-wert>–</dd></div>
-        <div class="summe"><dt>Endpreis</dt><dd id="r-endpreis-zeile" data-wert>–</dd></div>
-        <div class="gewinn-zeile"><dt>Gewinn <span class="klein">(<span id="r-gewinn-prozent">0 %</span> vom Endpreis)</span></dt><dd id="r-gewinn" data-wert>–</dd></div>
-      </dl>
-    </section>
-  </main>
-
-  <!-- ============ Einstellungen ============ -->
-  <details id="einstellungen" class="karte einstellungen">
-    <summary><h2>Einstellungen</h2><span class="nebenwert">Filamente, Drucker, Stundensätze</span></summary>
-
-    <div class="einstellungen-inhalt">
-      <section>
-        <h3>Filamente</h3>
+    <div class="einstellungen-raster">
+      <section class="karte breit" id="filamente" aria-labelledby="titel-filamente">
+        <h2 id="titel-filamente">Filamente</h2>
         <div class="filament-kopf" aria-hidden="true">
           <span>Art / Name</span><span>Spulengewicht</span><span>Spulenpreis</span><span>€/g</span><span></span>
         </div>
@@ -143,38 +195,48 @@
         <button type="button" id="filament-hinzufuegen" class="knopf knopf-zweit">+ Filament hinzufügen</button>
       </section>
 
-      <section class="einstellungen-raster">
-        <div>
-          <h3>Drucker</h3>
-          <div class="feld">
-            <label for="anschaffungspreis">Anschaffungspreis</label>
-            <div class="eingabe"><input type="text" inputmode="decimal" id="anschaffungspreis"><span class="einheit">€</span></div>
-            <small class="fehler"></small>
-          </div>
-          <div class="feld">
-            <label for="lebensdauerStunden">Erwartete Lebensdauer</label>
-            <div class="eingabe"><input type="text" inputmode="decimal" id="lebensdauerStunden"><span class="einheit">h</span></div>
-            <small class="fehler"></small>
-          </div>
-          <div class="feld">
-            <label for="wartungProStunde">Wartungskosten</label>
-            <div class="eingabe"><input type="text" inputmode="decimal" id="wartungProStunde"><span class="einheit">€/h</span></div>
-            <small class="fehler"></small>
-          </div>
-          <div class="feld">
-            <label for="leistungWatt">Leistungsaufnahme</label>
-            <div class="eingabe"><input type="text" inputmode="decimal" id="leistungWatt"><span class="einheit">W</span></div>
-            <small class="fehler"></small>
-          </div>
-          <div class="feld">
-            <label for="strompreisProKWh">Strompreis</label>
-            <div class="eingabe"><input type="text" inputmode="decimal" id="strompreisProKWh"><span class="einheit">€/kWh</span></div>
-            <small class="fehler"></small>
-          </div>
+      <section class="karte" aria-labelledby="titel-drucker">
+        <h2 id="titel-drucker">Drucker</h2>
+        <div class="feld">
+          <label for="anschaffungspreis">Anschaffungspreis</label>
+          <div class="eingabe"><input type="text" inputmode="decimal" id="anschaffungspreis"><span class="einheit">€</span></div>
+          <small class="fehler"></small>
+        </div>
+        <div class="feld">
+          <label for="lebensdauerStunden">Erwartete Lebensdauer</label>
+          <div class="eingabe"><input type="text" inputmode="decimal" id="lebensdauerStunden"><span class="einheit">h</span></div>
+          <small class="fehler"></small>
+        </div>
+        <div class="feld">
+          <label for="wartungProStunde">Wartungskosten</label>
+          <div class="eingabe"><input type="text" inputmode="decimal" id="wartungProStunde"><span class="einheit">€/h</span></div>
+          <small class="fehler"></small>
+        </div>
+        <div class="feld">
+          <label for="leistungWatt">Leistungsaufnahme</label>
+          <div class="eingabe"><input type="text" inputmode="decimal" id="leistungWatt"><span class="einheit">W</span></div>
+          <small class="fehler"></small>
+        </div>
+        <div class="feld">
+          <label for="strompreisProKWh">Strompreis</label>
+          <div class="eingabe"><input type="text" inputmode="decimal" id="strompreisProKWh"><span class="einheit">€/kWh</span></div>
+          <small class="fehler"></small>
         </div>
 
-        <div>
-          <h3>Stundensätze und Aufschlag</h3>
+        <div class="maschinensatz">
+          <h4>Maschinenstundensatz</h4>
+          <dl class="posten">
+            <div class="unterposten"><dt>Abnutzung</dt><dd id="ms-abnutzung">–</dd></div>
+            <div class="unterposten"><dt>Wartung</dt><dd id="ms-wartung">–</dd></div>
+            <div class="unterposten"><dt>Strom</dt><dd id="ms-strom">–</dd></div>
+            <div class="summe"><dt>Gesamt</dt><dd id="ms-gesamt">–</dd></div>
+          </dl>
+        </div>
+      </section>
+
+      <div class="spalte">
+        <section class="karte" aria-labelledby="titel-saetze">
+          <h2 id="titel-saetze">Stundensätze und Aufschlag</h2>
           <div class="feld">
             <label for="stundensatzKonstruktion">Stundensatz Konstruktion</label>
             <div class="eingabe"><input type="text" inputmode="decimal" id="stundensatzKonstruktion"><span class="einheit">€/h</span></div>
@@ -185,24 +247,98 @@
             <div class="eingabe"><input type="text" inputmode="decimal" id="gewinnaufschlag"><span class="einheit">%</span></div>
             <small class="fehler"></small>
           </div>
+        </section>
 
-          <div class="maschinensatz">
-            <h4>Maschinenstundensatz</h4>
-            <dl class="posten">
-              <div class="unterposten"><dt>Abnutzung</dt><dd id="ms-abnutzung">–</dd></div>
-              <div class="unterposten"><dt>Wartung</dt><dd id="ms-wartung">–</dd></div>
-              <div class="unterposten"><dt>Strom</dt><dd id="ms-strom">–</dd></div>
-              <div class="summe"><dt>Gesamt</dt><dd id="ms-gesamt">–</dd></div>
-            </dl>
+        <section class="karte" aria-labelledby="titel-absender">
+          <h2 id="titel-absender">Angebote</h2>
+          <p class="nebenwert umbruch">Diese Angaben erscheinen auf jedem Angebots-PDF.</p>
+          <div class="feld">
+            <label for="abs-name">Name / Firma</label>
+            <input type="text" id="abs-name" data-absender="name" placeholder="z. B. Max Mustermann 3D-Druck">
           </div>
+          <div class="feld">
+            <label for="abs-adresse">Adresse</label>
+            <textarea id="abs-adresse" data-absender="adresse" rows="2" placeholder="Straße Nr.&#10;PLZ Ort"></textarea>
+          </div>
+          <div class="feld">
+            <label for="abs-kontakt">Kontakt</label>
+            <textarea id="abs-kontakt" data-absender="kontakt" rows="2" placeholder="E-Mail&#10;Telefon"></textarea>
+          </div>
+          <div class="feld">
+            <label for="abs-fusszeile">Zusatztext <span class="optional">z. B. Steuerhinweis, Zahlungsbedingungen</span></label>
+            <textarea id="abs-fusszeile" data-absender="fusszeile" rows="2" placeholder="z. B. Gemäß § 19 UStG wird keine Umsatzsteuer berechnet."></textarea>
+          </div>
+          <div class="feld">
+            <label for="angebotGueltigTage">Angebot gültig für</label>
+            <div class="eingabe"><input type="text" inputmode="numeric" id="angebotGueltigTage"><span class="einheit">Tage</span></div>
+            <small class="fehler"></small>
+          </div>
+        </section>
+      </div>
+
+      <section class="karte breit" id="datenspeicherung" aria-labelledby="titel-speicher">
+        <h2 id="titel-speicher">Datenspeicherung</h2>
+        <p class="nebenwert umbruch">Einstellungen, Aufträge und Angebote werden in der Datei
+          <code>preisrechner-daten.json</code> im Projektordner gespeichert.</p>
+        <p id="datei-status" class="datei-status" role="status">Datendatei wird geprüft …</p>
+        <div class="knopf-reihe">
+          <button type="button" id="datei-neu" class="knopf knopf-zweit" hidden>Neue Datei anlegen …</button>
+          <button type="button" id="datei-oeffnen" class="knopf knopf-zweit" hidden>Datei öffnen …</button>
+          <button type="button" id="datei-trennen" class="knopf knopf-leise" hidden>Trennen</button>
+          <button type="button" id="datei-export" class="knopf knopf-zweit" hidden>Daten herunterladen</button>
+          <button type="button" id="datei-import" class="knopf knopf-zweit" hidden>Daten laden …</button>
+          <input type="file" id="datei-import-input" accept=".json,application/json" hidden>
         </div>
       </section>
-
-      <div class="einstellungen-fuss">
-        <button type="button" id="zuruecksetzen" class="knopf knopf-gefahr">Auf Standardwerte zurücksetzen</button>
-      </div>
     </div>
-  </details>
+
+    <div class="einstellungen-fuss">
+      <button type="button" id="zuruecksetzen" class="knopf knopf-gefahr">Einstellungen auf Standardwerte zurücksetzen</button>
+      <span class="nebenwert">Aufträge und Angebote bleiben dabei erhalten.</span>
+    </div>
+  </section>
+  </main>
+
+  <!-- ============ Dialog: Auftrag auslösen / Angebot erstellen ============ -->
+  <dialog id="vorgang-dialog" aria-labelledby="dialog-titel">
+    <form method="dialog" id="vorgang-form" novalidate>
+      <h2 id="dialog-titel">Auftrag auslösen</h2>
+      <p class="dialog-preis"><span id="dialog-bezeichnung"></span><strong id="dialog-betrag"></strong></p>
+
+      <div class="feld">
+        <label for="kunde-name">Kunde <span class="optional" id="kunde-pflicht">optional</span></label>
+        <input type="text" id="kunde-name" placeholder="Name oder Firma">
+        <small class="fehler"></small>
+      </div>
+      <div class="feld">
+        <label for="kunde-adresse">Adresse <span class="optional">optional</span></label>
+        <textarea id="kunde-adresse" rows="2" placeholder="Straße Nr.&#10;PLZ Ort"></textarea>
+      </div>
+
+      <div class="feld" data-nur="auftrag">
+        <label for="auftrag-termin">Liefertermin <span class="optional">optional</span></label>
+        <input type="date" id="auftrag-termin">
+      </div>
+      <div class="feld" data-nur="auftrag">
+        <label for="auftrag-notiz">Notiz <span class="optional">optional</span></label>
+        <textarea id="auftrag-notiz" rows="2"></textarea>
+      </div>
+
+      <p class="hinweis-box" id="dialog-absender-hinweis" data-nur="angebot" hidden>
+        Tipp: Hinterlegen Sie Ihren Namen und Ihre Adresse unter
+        <a href="#/einstellungen" id="dialog-zu-einstellungen">Einstellungen → Angebote</a>, damit sie auf dem PDF erscheinen.
+      </p>
+      <p class="nebenwert umbruch" data-nur="angebot" id="dialog-gueltig"></p>
+
+      <div class="dialog-knoepfe">
+        <button type="button" class="knopf knopf-leise" id="dialog-abbrechen">Abbrechen</button>
+        <button type="submit" class="knopf knopf-haupt" id="dialog-ok">Speichern</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Kurze Rückmeldungen -->
+  <div id="toast" class="toast" role="status" hidden></div>
 
   <!-- Vorlage für eine Filamentzeile -->
   <template id="filament-vorlage">
@@ -217,5 +353,7 @@
   </template>
 
   <script src="script.js"></script>
+  <script src="pdf.js"></script>
+  <script src="app.js"></script>
 </body>
 </html>

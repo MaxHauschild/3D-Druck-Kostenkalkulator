@@ -25,13 +25,11 @@
   <div id="ausgabe"></div>
 
   <script src="script.js"></script>
+  <script src="pdf.js"></script>
   <script>
     'use strict';
 
-    // Auf 2 Nachkommastellen runden (EPSILON gleicht Gleitkomma-Ungenauigkeiten aus)
-    function runde2(x) {
-      return Math.sign(x) * Math.round((Math.abs(x) + Number.EPSILON) * 100) / 100;
-    }
+    // runde2() kommt aus script.js
 
     function wirftFehler(fn) {
       try { fn(); return false; } catch (e) { return true; }
@@ -82,6 +80,25 @@
       }
     ];
 
+    // Angebot aus Test 2 (feste Zeit, damit Nummer und Datum gleich bleiben)
+    function testAngebot() {
+      const v = erstelleVorgang({
+        eingaben: auftrag({ masseProStueck: 50, druckStunden: 4, konstruktionStunden: 1, stueckzahl: 10, rabatt: 10 }),
+        einstellungen: standardEinstellungen(),
+        bezeichnung: 'Halterung Kamera',
+        kunde: { name: 'Kamera GmbH', adresse: 'Hauptstraße 1\n12345 Musterstadt' },
+        jetzt: new Date(2026, 10, 30, 12, 0),
+        id: 'test'
+      });
+      v.nummer = 'AN-2026-001';
+      v.status = 'offen';
+      v.gueltigBis = '2026-12-30';
+      v.summen = angebotsSummen(v);
+      return v;
+    }
+    const testAbsender = { name: 'Muster 3D-Druck', adresse: 'Werkstattweg 2\n54321 Beispielort', kontakt: 'info@example.com', fusszeile: 'Gemäß § 19 UStG wird keine Umsatzsteuer berechnet.' };
+    const pdfAlsText = bytes => Array.from(bytes, b => String.fromCharCode(b)).join('');
+
     // Zusätzliche Prüfungen der Hilfsfunktionen
     const hilfsTests = [
       ['Maschinenstundensatz = 0,3525 €/h', () => berechneMaschinenstundensatz(standardEinstellungen()).gesamt, 0.3525, 4],
@@ -89,22 +106,30 @@
       ['parseZahl("12.5") = 12,5', () => parseZahl('12.5'), 12.5],
       // Datendatei
       ['Datei: Speichern und Laden ergibt dieselben Daten', () => {
-        const e = standardEinstellungen();
-        e.strompreisProKWh = 0.42;
-        e.filamente.push({ id: 'x1', name: 'PLA Silk', spulengewicht: 750, spulenpreis: 27.5 });
-        return JSON.stringify(leseDateiInhalt(erzeugeDateiInhalt(e))) === JSON.stringify(e);
+        const d = standardDaten();
+        d.einstellungen.strompreisProKWh = 0.42;
+        d.einstellungen.absender.name = 'Muster 3D-Druck';
+        d.einstellungen.filamente.push({ id: 'x1', name: 'PLA Silk', spulengewicht: 750, spulenpreis: 27.5 });
+        d.auftraege.push(testAngebot());
+        return JSON.stringify(leseDateiInhalt(erzeugeDateiInhalt(d))) === JSON.stringify(d);
+      }, true],
+      ['Datei: Version 1 (nur Einstellungen) wird gelesen', () => {
+        const d = leseDateiInhalt('{"version":1,"einstellungen":{"gewinnaufschlag":40}}');
+        return d.einstellungen.gewinnaufschlag === 40 && d.auftraege.length === 0 && d.angebote.length === 0;
       }, true],
       ['Datei: fehlende Werte → Standardwerte', () =>
-        leseDateiInhalt('{"einstellungen":{"gewinnaufschlag":50}}').lebensdauerStunden === 3000 &&
-        leseDateiInhalt('{"einstellungen":{"gewinnaufschlag":50}}').gewinnaufschlag === 50, true],
+        leseDateiInhalt('{"einstellungen":{"gewinnaufschlag":50}}').einstellungen.lebensdauerStunden === 3000 &&
+        leseDateiInhalt('{"einstellungen":{"gewinnaufschlag":50}}').einstellungen.angebotGueltigTage === 30, true],
       ['Datei: Spulengewicht 0 wird abgelehnt', () => wirftFehler(() =>
         leseDateiInhalt('{"einstellungen":{"filamente":[{"id":"a","name":"PLA","spulengewicht":0,"spulenpreis":20}]}}')), true],
       ['Datei: negativer Strompreis wird abgelehnt', () => wirftFehler(() =>
         leseDateiInhalt('{"einstellungen":{"strompreisProKWh":-1}}')), true],
       ['Datei: kaputtes JSON wird abgelehnt', () => wirftFehler(() => leseDateiInhalt('{kaputt')), true],
       ['Datei: fremde JSON-Datei wird abgelehnt', () => wirftFehler(() => leseDateiInhalt('{"name":"x"}')), true],
+      ['Datei: unvollständiger Auftrag wird abgelehnt', () => wirftFehler(() =>
+        leseDateiInhalt('{"einstellungen":{},"auftraege":[{"id":"x"}]}')), true],
       ['Datei: doppelte Filament-IDs werden eindeutig', () => {
-        const f = leseDateiInhalt('{"einstellungen":{"filamente":[{"id":"a","name":"A","spulengewicht":1,"spulenpreis":1},{"id":"a","name":"B","spulengewicht":1,"spulenpreis":1}]}}').filamente;
+        const f = leseDateiInhalt('{"einstellungen":{"filamente":[{"id":"a","name":"A","spulengewicht":1,"spulenpreis":1},{"id":"a","name":"B","spulengewicht":1,"spulenpreis":1}]}}').einstellungen.filamente;
         return f[0].id !== f[1].id;
       }, true],
       ['parseZahl("") = 0', () => parseZahl(''), 0],
@@ -114,7 +139,58 @@
       ['Minuten 60 werden abgelehnt', () => pruefeWert('60', { min: 0, max: 59 }).fehler !== '', true],
       ['Rabatt 101 wird abgelehnt', () => pruefeWert('101', { min: 0, max: 100 }).fehler !== '', true],
       ['Stückzahl 2,5 wird abgelehnt', () => pruefeWert('2,5', { min: 1, ganzzahl: true }).fehler !== '', true],
-      ['Spulengewicht 0 wird abgelehnt', () => pruefeWert('0', { minExklusiv: 0 }).fehler !== '', true]
+      ['Spulengewicht 0 wird abgelehnt', () => pruefeWert('0', { minExklusiv: 0 }).fehler !== '', true],
+      // Aufträge und Angebote
+      ['Nummer: erste im Jahr = AU-2026-001', () => naechsteNummer('AU', [], 2026), 'AU-2026-001'],
+      ['Nummer: zählt ab der höchsten weiter', () =>
+        naechsteNummer('AU', [{ nummer: 'AU-2026-002' }, { nummer: 'AU-2026-007' }, { nummer: 'AU-2025-050' }], 2026), 'AU-2026-008'],
+      ['Nummer: neues Jahr beginnt bei 001', () => naechsteNummer('AN', [{ nummer: 'AN-2026-012' }], 2027), 'AN-2027-001'],
+      ['Vorgang: Werte aus Test 2 werden festgehalten', () => {
+        const v = testAngebot();
+        return runde2(v.ergebnis.endpreis) === 57.45 && v.filament.name === 'PLA' && v.eingaben.stueckzahl === 10;
+      }, true],
+      ['Vorgang: spätere Preisänderung ändert ihn nicht', () => {
+        const e = standardEinstellungen();
+        const v = erstelleVorgang({ eingaben: test1, einstellungen: e });
+        e.filamente[0].spulenpreis = 99;
+        e.gewinnaufschlag = 80;
+        return runde2(v.ergebnis.endpreis) === 35.63 && v.gewinnaufschlag === 30;
+      }, true],
+      ['Angebot Test 1: Druck 3,13 € + Konstruktion 32,50 € = 35,63 €', () => {
+        const s = angebotsSummen(erstelleVorgang({ eingaben: test1, einstellungen: standardEinstellungen() }));
+        return s.positionen.length === 2 && s.positionen[0].gesamt === 3.13 && s.positionen[1].gesamt === 32.5 && s.gesamt === 35.63;
+      }, true],
+      ['Angebot Test 2: 10 × 3,13 € + 32,50 € − 10 % = 57,42 €', () => {
+        const s = angebotsSummen(testAngebot());
+        return s.positionen[0].einzelpreis === 3.13 && s.positionen[0].gesamt === 31.3 &&
+          s.zwischensumme === 63.8 && s.rabatt === 6.38 && s.gesamt === 57.42;
+      }, true],
+      ['Angebot ohne Konstruktion hat nur eine Position', () => angebotsSummen(erstelleVorgang({
+        eingaben: auftrag({ filamentId: 'tpu', masseProStueck: 25, druckStunden: 1, druckMinuten: 20, stueckzahl: 3 }),
+        einstellungen: standardEinstellungen() })).positionen.length, 1],
+      // PDF
+      ['PDF: Textbreite „0“ in 10 pt = 5,56 pt', () => runde2(pdfTextBreite('0', 10)), 5.56],
+      ['PDF: Umlaute und € werden kodiert', () => pdfKodiere('Grüße 5 €') === 'Gr\xFC\xDFe 5 \x80', true],
+      ['PDF: beginnt mit %PDF und endet mit %%EOF', () => {
+        const t = pdfAlsText(erzeugeAngebotPdf(testAngebot(), testAbsender));
+        return t.startsWith('%PDF-1.4') && t.trimEnd().endsWith('%%EOF');
+      }, true],
+      ['PDF: Verweistabelle (xref) zeigt auf alle Objekte', () => {
+        const t = pdfAlsText(erzeugeAngebotPdf(testAngebot(), testAbsender));
+        const start = Number(/startxref\n(\d+)/.exec(t)[1]);
+        if (!t.startsWith('xref', start)) return false;
+        const eintraege = t.slice(start).split('\n').slice(3).filter(z => / 00000 n $/.test(z));
+        return eintraege.length === 7 && eintraege.every((z, i) => t.startsWith(`${i + 1} 0 obj`, Number(z.slice(0, 10))));
+      }, true],
+      ['PDF: Stream-Länge stimmt', () => {
+        const t = pdfAlsText(erzeugeAngebotPdf(testAngebot(), testAbsender));
+        const m = /\/Length (\d+) >>\nstream\n/.exec(t);
+        return t.slice(m.index + m[0].length + Number(m[1]), m.index + m[0].length + Number(m[1]) + 10) === '\nendstream';
+      }, true],
+      ['PDF: enthält Nummer, Kunde und Gesamtbetrag', () => {
+        const t = pdfAlsText(erzeugeAngebotPdf(testAngebot(), testAbsender));
+        return t.includes('(AN-2026-001)') && t.includes('(Kamera GmbH)') && t.includes('(57,42\xA0\x80)');
+      }, true]
     ];
 
     const ausgabe = document.getElementById('ausgabe');

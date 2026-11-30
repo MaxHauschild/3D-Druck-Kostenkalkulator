@@ -1,0 +1,55 @@
+{
+  "app": "3D-Druck Preisrechner",
+  "version": 2,
+  "gespeichertAm": "2026-11-30T10:26:37.910Z",
+  "einstellungen": {
+    "filamente": [
+      {
+        "id": "pla",
+        "name": "PLA Basic",
+        "spulengewicht": 1000,
+        "spulenpreis": 20
+      },
+      {
+        "id": "petg",
+        "name": "PETG",
+        "spulengewicht": 1000,
+        "spulenpreis": 25
+      },
+      {
+        "id": "asa",
+        "name": "ASA",
+        "spulengewicht": 1000,
+        "spulenpreis": 30
+      },
+      {
+        "id": "tpu",
+        "name": "TPU",
+        "spulengewicht": 1000,
+        "spulenpreis": 30
+      },
+      {
+        "id": "fmx34edhzdfir",
+        "name": "PLA Matte",
+        "spulengewicht": 1000,
+        "spulenpreis": 20
+      }
+    ],
+    "stundensatzKonstruktion": 25,
+    "anschaffungspreis": 300,
+    "lebensdauerStunden": 5000,
+    "wartungProStunde": 0.1,
+    "leistungWatt": 80,
+    "strompreisProKWh": 0.35,
+    "gewinnaufschlag": 10,
+    "angebotGueltigTage": 14,
+    "absender": {
+      "name": "Max Hauschild",
+      "adresse": "",
+      "kontakt": "",
+      "fusszeile": ""
+    }
+  },
+  "auftraege": [],
+  "angebote": []
+}
