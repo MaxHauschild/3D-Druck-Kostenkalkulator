@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tests – 3D-Druck Preisrechner</title>
+  <style>
+    body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; max-width: 760px; margin: 2rem auto; padding: 0 1rem; color: #1f2933; }
+    h1 { font-size: 1.5rem; }
+    h2 { font-size: 1.1rem; margin-top: 2rem; }
+    table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+    th, td { text-align: left; padding: .35rem .6rem; border-bottom: 1px solid #e4e7eb; }
+    td.zahl { text-align: right; }
+    .ok { color: #157347; font-weight: 600; }
+    .fehl { color: #c0392b; font-weight: 600; }
+    #zusammenfassung { padding: .8rem 1rem; border-radius: 8px; font-weight: 600; }
+    #zusammenfassung.ok { background: #e6f4ea; }
+    #zusammenfassung.fehl { background: #fdecea; }
+  </style>
+</head>
+<body>
+  <h1>Tests: berechnePreis()</h1>
+  <p>Alle Fälle aus Abschnitt 8 der Anforderungen, mit Standardeinstellungen. Verglichen wird auf 2 Nachkommastellen gerundet.</p>
+  <div id="zusammenfassung"></div>
+  <div id="ausgabe"></div>
+
+  <script src="script.js"></script>
+  <script>
+    'use strict';
+
+    // Auf 2 Nachkommastellen runden (EPSILON gleicht Gleitkomma-Ungenauigkeiten aus)
+    function runde2(x) {
+      return Math.sign(x) * Math.round((Math.abs(x) + Number.EPSILON) * 100) / 100;
+    }
+
+    function wirftFehler(fn) {
+      try { fn(); return false; } catch (e) { return true; }
+    }
+
+    function auftrag(werte) {
+      return Object.assign({
+        filamentId: 'pla', masseProStueck: 0,
+        druckStunden: 0, druckMinuten: 0,
+        konstruktionStunden: 0, konstruktionMinuten: 0,
+        stueckzahl: 1, rabatt: 0
+      }, werte);
+    }
+
+    const test1 = auftrag({ masseProStueck: 50, druckStunden: 4, konstruktionStunden: 1 });
+
+    const faelle = [
+      {
+        titel: 'Test 1 – Einzelstück mit Konstruktion',
+        auftrag: test1,
+        erwartet: {
+          materialkosten: 1.00, maschinenkosten: 1.41, konstruktionskosten: 25.00,
+          selbstkosten: 27.41, listenpreis: 35.63, rabattBetrag: 0.00,
+          endpreis: 35.63, gewinn: 8.22, preisProStueck: 35.63
+        }
+      },
+      {
+        titel: 'Test 2 – Stückzahl und Rabatt',
+        auftrag: auftrag({ masseProStueck: 50, druckStunden: 4, konstruktionStunden: 1, stueckzahl: 10, rabatt: 10 }),
+        erwartet: {
+          materialkosten: 10.00, maschinenkosten: 14.10, konstruktionskosten: 25.00,
+          selbstkosten: 49.10, listenpreis: 63.83, rabattBetrag: 6.38,
+          endpreis: 57.45, gewinn: 8.35, preisProStueck: 5.74
+        }
+      },
+      {
+        titel: 'Test 3 – Rabatt größer als Gewinnaufschlag',
+        auftrag: Object.assign({}, test1, { rabatt: 30 }),
+        erwartet: { rabattBetrag: 10.69, endpreis: 24.94, gewinn: -2.47, unterSelbstkosten: true }
+      },
+      {
+        titel: 'Test 4 – Anderes Filament, Minuten, ohne Konstruktion',
+        auftrag: auftrag({ filamentId: 'tpu', masseProStueck: 25, druckStunden: 1, druckMinuten: 20, stueckzahl: 3 }),
+        erwartet: {
+          materialkosten: 3.00, maschinenkosten: 1.41, konstruktionskosten: 0.00,
+          selbstkosten: 4.41, endpreis: 5.73, gewinn: 1.32, preisProStueck: 1.91
+        }
+      }
+    ];
+
+    // Zusätzliche Prüfungen der Hilfsfunktionen
+    const hilfsTests = [
+      ['Maschinenstundensatz = 0,3525 €/h', () => berechneMaschinenstundensatz(standardEinstellungen()).gesamt, 0.3525, 4],
+      ['parseZahl("12,5") = 12,5', () => parseZahl('12,5'), 12.5],
+      ['parseZahl("12.5") = 12,5', () => parseZahl('12.5'), 12.5],
+      // Datendatei
+      ['Datei: Speichern und Laden ergibt dieselben Daten', () => {
+        const e = standardEinstellungen();
+        e.strompreisProKWh = 0.42;
+        e.filamente.push({ id: 'x1', name: 'PLA Silk', spulengewicht: 750, spulenpreis: 27.5 });
+        return JSON.stringify(leseDateiInhalt(erzeugeDateiInhalt(e))) === JSON.stringify(e);
+      }, true],
+      ['Datei: fehlende Werte → Standardwerte', () =>
+        leseDateiInhalt('{"einstellungen":{"gewinnaufschlag":50}}').lebensdauerStunden === 3000 &&
+        leseDateiInhalt('{"einstellungen":{"gewinnaufschlag":50}}').gewinnaufschlag === 50, true],
+      ['Datei: Spulengewicht 0 wird abgelehnt', () => wirftFehler(() =>
+        leseDateiInhalt('{"einstellungen":{"filamente":[{"id":"a","name":"PLA","spulengewicht":0,"spulenpreis":20}]}}')), true],
+      ['Datei: negativer Strompreis wird abgelehnt', () => wirftFehler(() =>
+        leseDateiInhalt('{"einstellungen":{"strompreisProKWh":-1}}')), true],
+      ['Datei: kaputtes JSON wird abgelehnt', () => wirftFehler(() => leseDateiInhalt('{kaputt')), true],
+      ['Datei: fremde JSON-Datei wird abgelehnt', () => wirftFehler(() => leseDateiInhalt('{"name":"x"}')), true],
+      ['Datei: doppelte Filament-IDs werden eindeutig', () => {
+        const f = leseDateiInhalt('{"einstellungen":{"filamente":[{"id":"a","name":"A","spulengewicht":1,"spulenpreis":1},{"id":"a","name":"B","spulengewicht":1,"spulenpreis":1}]}}').filamente;
+        return f[0].id !== f[1].id;
+      }, true],
+      ['parseZahl("") = 0', () => parseZahl(''), 0],
+      ['parseZahl("", 1) = 1 (Stückzahl)', () => parseZahl('', 1), 1],
+      ['parseZahl("abc") ist ungültig', () => Number.isNaN(parseZahl('abc')), true],
+      ['Negativer Wert wird abgelehnt', () => pruefeWert('-1', { min: 0 }).fehler !== '', true],
+      ['Minuten 60 werden abgelehnt', () => pruefeWert('60', { min: 0, max: 59 }).fehler !== '', true],
+      ['Rabatt 101 wird abgelehnt', () => pruefeWert('101', { min: 0, max: 100 }).fehler !== '', true],
+      ['Stückzahl 2,5 wird abgelehnt', () => pruefeWert('2,5', { min: 1, ganzzahl: true }).fehler !== '', true],
+      ['Spulengewicht 0 wird abgelehnt', () => pruefeWert('0', { minExklusiv: 0 }).fehler !== '', true]
+    ];
+
+    const ausgabe = document.getElementById('ausgabe');
+    let bestanden = 0, gesamt = 0;
+
+    function zeile(tbody, name, ist, soll, ok, anzeige) {
+      gesamt++; if (ok) bestanden++;
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td>${name}</td><td class="zahl">${anzeige(soll)}</td><td class="zahl">${anzeige(ist)}</td>` +
+        `<td class="${ok ? 'ok' : 'fehl'}">${ok ? 'bestanden' : 'fehlgeschlagen'}</td>`;
+      tbody.appendChild(tr);
+    }
+
+    function neueTabelle(titel) {
+      const h2 = document.createElement('h2');
+      h2.textContent = titel;
+      const table = document.createElement('table');
+      table.innerHTML = '<thead><tr><th>Wert</th><th>Erwartet</th><th>Ergebnis</th><th>Status</th></tr></thead><tbody></tbody>';
+      ausgabe.append(h2, table);
+      return table.querySelector('tbody');
+    }
+
+    const testEinstellungen = standardEinstellungen();
+    for (const fall of faelle) {
+      const tbody = neueTabelle(fall.titel);
+      const ergebnis = berechnePreis(fall.auftrag, testEinstellungen);
+      for (const [schluessel, soll] of Object.entries(fall.erwartet)) {
+        const ist = ergebnis[schluessel];
+        if (typeof soll === 'boolean') {
+          zeile(tbody, schluessel + ' (Warnhinweis)', ist, soll, ist === soll, v => v ? 'ja' : 'nein');
+        } else {
+          zeile(tbody, schluessel, ist, soll, runde2(ist) === soll, formatEuro);
+        }
+      }
+    }
+
+    const tbody = neueTabelle('Hilfsfunktionen');
+    for (const [name, fn, soll, stellen] of hilfsTests) {
+      let ist;
+      try { ist = fn(); } catch (e) { ist = 'Fehler: ' + e.message; }
+      const ok = typeof soll === 'number' && stellen
+        ? Math.abs(ist - soll) < Math.pow(10, -stellen - 1)
+        : ist === soll;
+      zeile(tbody, name, ist, soll, ok, v => String(v));
+    }
+
+    const z = document.getElementById('zusammenfassung');
+    z.textContent = `${bestanden} von ${gesamt} Prüfungen bestanden`;
+    z.className = bestanden === gesamt ? 'ok' : 'fehl';
+  </script>
+</body>
+</html>

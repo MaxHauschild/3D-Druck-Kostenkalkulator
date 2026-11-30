@@ -1,0 +1,303 @@
+/* =========================================================
+   3D-Druck Preisrechner – Gestaltung
+   ========================================================= */
+
+:root {
+  --hintergrund: #f4f5f7;
+  --karte: #ffffff;
+  --text: #1f2933;
+  --text-leise: #616e7c;
+  --rand: #dde1e6;
+  --akzent: #1d6fd8;
+  --akzent-hell: #e8f1fd;
+  --rot: #c62828;
+  --rot-hell: #fdecea;
+  --gelb-hell: #fff8e1;
+  --radius: 10px;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 16px;
+  line-height: 1.45;
+  color: var(--text);
+  background: var(--hintergrund);
+  padding: 1.5rem 1rem 3rem;
+}
+
+h1, h2, h3, h4 { margin: 0; line-height: 1.2; }
+h1 { font-size: 1.6rem; }
+h2 { font-size: 1.15rem; }
+h3 { font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; color: var(--text-leise); margin: 1.4rem 0 .5rem; }
+h4 { font-size: .95rem; margin-bottom: .4rem; }
+
+.kopf, .layout, .einstellungen { max-width: 1040px; margin-left: auto; margin-right: auto; }
+.kopf { margin-bottom: 1.25rem; }
+.kopf p { margin: .25rem 0 0; color: var(--text-leise); }
+
+/* ---------- Layout ---------- */
+
+.layout {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.25rem;
+  align-items: start;
+}
+
+.karte {
+  background: var(--karte);
+  border: 1px solid var(--rand);
+  border-radius: var(--radius);
+  padding: 1.25rem 1.4rem;
+}
+
+.karte-kopf {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+/* ---------- Formularfelder ---------- */
+
+.feld { margin-bottom: .9rem; }
+.feld label { display: block; font-weight: 600; font-size: .9rem; margin-bottom: .3rem; }
+.optional { font-weight: 400; color: var(--text-leise); font-size: .8rem; margin-left: .3rem; }
+
+.feld-paar { display: grid; grid-template-columns: 1fr 1fr; gap: .9rem; }
+
+.eingabe-zeile { display: flex; gap: .6rem; align-items: center; }
+.eingabe-zeile > * { flex: 1; min-width: 0; }
+.eingabe-zeile > .nebenwert { flex: 0 0 auto; }
+
+input, select {
+  font: inherit;
+  width: 100%;
+  padding: .5rem .65rem;
+  border: 1px solid var(--rand);
+  border-radius: 7px;
+  background: #fff;
+  color: var(--text);
+}
+
+input:focus, select:focus {
+  outline: none;
+  border-color: var(--akzent);
+  box-shadow: 0 0 0 3px var(--akzent-hell);
+}
+
+/* Eingabe mit Einheit rechts im Feld */
+.eingabe { position: relative; }
+.eingabe input { padding-right: 3.4rem; text-align: right; font-variant-numeric: tabular-nums; }
+.einheit {
+  position: absolute;
+  right: .65rem;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-leise);
+  font-size: .85rem;
+  pointer-events: none;
+}
+
+input.ungueltig { border-color: var(--rot); background: var(--rot-hell); }
+input.ungueltig:focus { box-shadow: 0 0 0 3px #f8d0cc; }
+.fehler { display: block; color: var(--rot); font-size: .8rem; min-height: 0; margin-top: .2rem; }
+.fehler:empty { display: none; }
+
+.nebenwert { color: var(--text-leise); font-size: .85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+
+/* ---------- Knöpfe ---------- */
+
+.knopf {
+  font: inherit;
+  font-size: .9rem;
+  padding: .45rem .9rem;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  cursor: pointer;
+}
+.knopf-zweit { background: var(--akzent-hell); color: var(--akzent); }
+.knopf-zweit:hover { background: #d6e6fb; }
+.knopf-gefahr { background: #fff; color: var(--rot); border-color: #f1b8b2; }
+.knopf-gefahr:hover { background: var(--rot-hell); }
+.knopf-haupt { background: var(--akzent); color: #fff; }
+.knopf-haupt:hover { background: #175bb3; }
+.knopf-leise { background: none; color: var(--text-leise); }
+.knopf-leise:hover { background: #eef0f2; }
+.knopf[hidden] { display: none; }
+
+/* ---------- Datendatei-Leiste ---------- */
+
+.dateileiste {
+  max-width: 1040px;
+  margin: 0 auto 1.25rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .6rem 1rem;
+  background: var(--karte);
+  border: 1px solid var(--rand);
+  border-radius: var(--radius);
+  padding: .6rem .8rem .6rem 1.1rem;
+}
+.dateileiste-knoepfe { display: flex; flex-wrap: wrap; gap: .4rem; }
+.datei-status { font-size: .88rem; color: var(--text-leise); }
+.datei-status::before { content: "●"; margin-right: .45rem; color: #b0b8c1; }
+.datei-status.st-ok::before { color: #2e9d5b; }
+.datei-status.st-warnung::before { color: #e0a800; }
+.datei-status.st-fehler { color: var(--rot); }
+.datei-status.st-fehler::before { color: var(--rot); }
+
+.link-knopf { font: inherit; background: none; border: 0; padding: 0; color: var(--akzent); text-decoration: underline; cursor: pointer; }
+
+.hinweis-box {
+  background: var(--gelb-hell);
+  border: 1px solid #f3dc8a;
+  border-radius: 7px;
+  padding: .6rem .8rem;
+  font-size: .9rem;
+  margin: .5rem 0 0;
+}
+
+/* ---------- Auswertung ---------- */
+
+.endpreis-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  background: var(--akzent-hell);
+  border-radius: var(--radius);
+  padding: 1.1rem 1rem 1rem;
+  margin-top: .5rem;
+}
+.endpreis-label { font-size: .85rem; font-weight: 600; color: var(--akzent); text-transform: uppercase; letter-spacing: .05em; }
+.endpreis { font-size: 2.6rem; font-weight: 750; line-height: 1.15; margin: .2rem 0; font-variant-numeric: tabular-nums; }
+.endpreis-stueck { font-size: .9rem; color: var(--text-leise); }
+
+.posten { margin: 0; }
+.posten > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: .32rem 0;
+  border-bottom: 1px solid #eef0f2;
+}
+.posten dt { margin: 0; }
+.posten dd { margin: 0; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.posten .unterposten { font-size: .82rem; color: var(--text-leise); padding: .12rem 0 .12rem 1rem; border-bottom: 0; }
+.posten .summe { font-weight: 700; border-bottom: 0; border-top: 2px solid var(--text); margin-top: .1rem; }
+.klein { font-size: .8rem; color: var(--text-leise); font-weight: 400; }
+.gewinn-zeile dd { font-weight: 600; }
+
+.warnung {
+  background: var(--rot-hell);
+  color: var(--rot);
+  border: 1px solid #f1b8b2;
+  border-radius: 7px;
+  padding: .6rem .8rem;
+  font-weight: 600;
+  margin: .9rem 0 0;
+}
+
+/* Gewinn negativ: Endpreis und Gewinn rot */
+#auswertung.negativ .endpreis-box { background: var(--rot-hell); }
+#auswertung.negativ .endpreis,
+#auswertung.negativ .endpreis-label,
+#auswertung.negativ #r-endpreis-zeile,
+#auswertung.negativ .gewinn-zeile { color: var(--rot); }
+
+#auswertung.inaktiv .endpreis-box,
+#auswertung.inaktiv .posten { opacity: .45; }
+
+/* ---------- Einstellungen ---------- */
+
+.einstellungen { margin-top: 1.25rem; padding: 0; }
+.einstellungen summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .2rem .8rem;
+  padding: 1rem 1.4rem;
+  cursor: pointer;
+  list-style: none;
+}
+.einstellungen summary::-webkit-details-marker { display: none; }
+.einstellungen summary::before {
+  content: "▸";
+  color: var(--text-leise);
+  transition: transform .15s;
+}
+.einstellungen[open] summary::before { transform: rotate(90deg); }
+.einstellungen-inhalt { padding: 0 1.4rem 1.4rem; border-top: 1px solid var(--rand); }
+
+.filament-kopf,
+.filament-zeile {
+  display: grid;
+  grid-template-columns: 1.6fr 1fr 1fr 5.5rem 2.2rem;
+  gap: .5rem;
+  align-items: center;
+}
+.filament-kopf { font-size: .78rem; color: var(--text-leise); margin-bottom: .3rem; }
+.filament-zeile { margin-bottom: .45rem; }
+.filament-zeile .fehler { grid-column: 1 / -1; margin-top: -.2rem; }
+.filament-zeile .nebenwert { text-align: right; }
+.filament-zeile .eingabe input { padding-right: 1.8rem; }
+
+.loeschen {
+  font: inherit;
+  width: 2.2rem;
+  height: 2.2rem;
+  border: 1px solid var(--rand);
+  border-radius: 7px;
+  background: #fff;
+  color: var(--text-leise);
+  cursor: pointer;
+}
+.loeschen:hover { color: var(--rot); border-color: #f1b8b2; background: var(--rot-hell); }
+
+#filament-hinzufuegen { margin-top: .3rem; }
+
+.einstellungen-raster {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 2rem;
+}
+
+.maschinensatz {
+  margin-top: 1.2rem;
+  background: var(--hintergrund);
+  border-radius: 8px;
+  padding: .8rem 1rem;
+}
+.maschinensatz .unterposten { font-size: .88rem; padding-left: 0; }
+
+.einstellungen-fuss { margin-top: 1.4rem; padding-top: 1rem; border-top: 1px solid var(--rand); }
+
+/* ---------- Handy: einspaltig ---------- */
+
+@media (max-width: 760px) {
+  body { padding: 1rem .6rem 2rem; }
+  .layout, .einstellungen-raster { grid-template-columns: 1fr; }
+  .karte { padding: 1rem; }
+  .einstellungen summary { padding: 1rem; }
+  .einstellungen-inhalt { padding: 0 1rem 1rem; }
+  .endpreis { font-size: 2.2rem; }
+
+  /* Filamentzeilen umbrechen: Name oben, Werte darunter */
+  .filament-kopf { display: none; }
+  .filament-zeile {
+    grid-template-columns: 1fr 1fr 2.2rem;
+    padding-bottom: .6rem;
+    border-bottom: 1px solid #eef0f2;
+  }
+  .filament-zeile [data-feld="name"] { grid-column: 1 / 3; }
+  .filament-zeile .loeschen { grid-column: 3; grid-row: 1; }
+  .filament-zeile .nebenwert { grid-column: 1 / -1; text-align: left; }
+  .filament-zeile .nebenwert::before { content: "Preis pro Gramm: "; }
+}
