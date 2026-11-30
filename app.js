@@ -17,7 +17,9 @@ const ALTER_SCHLUESSEL = 'preisrechner3d.einstellungen'; // Version 1: nur Einst
 
 let daten = standardDaten();          // { einstellungen, auftraege, angebote }
 let einstellungenGueltig = true;      // alle Einstellungsfelder gültig?
-let aktuelleKalkulation = null;       // { eingaben, ergebnis } der gültigen Kalkulation
+let aktuelleKalkulation = null;       // { bauteile, preis, ergebnis } der gültigen Kalkulation
+let bauteile = [];                    // Rohwerte (Texte aus den Feldern) je Bauteil
+let aktivesBauteil = 0;               // Index des Bauteils, das gerade im Formular steht
 let dialogArt = 'auftrag';            // 'auftrag' | 'angebot'
 let bearbeitung = null;               // { id } des Angebots, das gerade bearbeitet wird
 let letzterEndpreis = null;           // zum Vorausfüllen des Festpreises
@@ -138,35 +140,129 @@ function uebernehmeDaten(neu) {
    Kalkulation
    --------------------------------------------------------------------- */
 
-/** Liest die Kalkulation aus dem Formular. Gibt null zurück, wenn etwas ungültig ist. */
-function leseAuftrag() {
-  let gueltig = true;
-  const werte = {};
+/* ---------- Bauteile ----------
+   Jedes Bauteil wird als Satz von Feldtexten gespeichert (genau wie im Formular).
+   Das Formular zeigt immer das aktive Bauteil; beim Reiterwechsel werden die
+   Werte zwischen Formular und Liste ausgetauscht. */
+
+/* Formularfelder, die zu einem Bauteil gehören (= ids im HTML) */
+const BAUTEIL_FELDER = ['bezeichnung', 'filament', 'masse', 'support', 'purge',
+  'druckStunden', 'druckMinuten', 'konstruktionStunden', 'konstruktionMinuten', 'stueckzahl'];
+/* davon die Zahlenfelder (Prüfregeln aus AUFTRAG_REGELN) */
+const BAUTEIL_ZAHLEN = BAUTEIL_FELDER.filter(id => AUFTRAG_REGELN[id]);
+
+function neuesBauteil(filamentId) {
+  const b = Object.fromEntries(BAUTEIL_FELDER.map(id => [id, '']));
+  b.filament = filamentId || (daten.einstellungen.filamente[0] || {}).id || '';
+  b.stueckzahl = '1';
+  return b;
+}
+
+function speichereFormInBauteil() {
+  const b = bauteile[aktivesBauteil];
+  if (b) for (const id of BAUTEIL_FELDER) b[id] = elem(id).value;
+}
+
+function ladeBauteilInForm() {
+  const b = bauteile[aktivesBauteil];
+  for (const id of BAUTEIL_FELDER) elem(id).value = b[id];
+  // Filament gibt es nicht mehr → erstes vorhandenes wählen
+  if (elem('filament').value !== b.filament) {
+    elem('filament').selectedIndex = 0;
+    b.filament = elem('filament').value;
+  }
+}
+
+/** Prüft ein Bauteil (Rohwerte) und gibt die Zahlenwerte zurück – oder null, wenn etwas ungültig ist. */
+function parseBauteil(roh) {
+  const w = {};
+  for (const id of BAUTEIL_ZAHLEN) {
+    const { wert, fehler } = pruefeWert(roh[id], AUFTRAG_REGELN[id]);
+    if (fehler) return null;
+    w[id] = wert;
+  }
+  if (!daten.einstellungen.filamente.some(f => f.id === roh.filament)) return null;
+  return {
+    bezeichnung: roh.bezeichnung.trim(),
+    filamentId: roh.filament,
+    masseProStueck: w.masse,
+    supportProStueck: w.support,
+    purgeProStueck: w.purge,
+    druckStunden: w.druckStunden,
+    druckMinuten: w.druckMinuten,
+    konstruktionStunden: w.konstruktionStunden,
+    konstruktionMinuten: w.konstruktionMinuten,
+    stueckzahl: w.stueckzahl
+  };
+}
+
+/** Liest alle Bauteile. Fehler werden am aktiven Bauteil direkt an den Feldern angezeigt. */
+function leseBauteile() {
+  for (const id of BAUTEIL_ZAHLEN) pruefeInput(elem(id), AUFTRAG_REGELN[id]);
+  const teile = [];
+  const ungueltig = new Set();
+  bauteile.forEach((roh, i) => {
+    const t = parseBauteil(roh);
+    if (t) teile.push(t); else ungueltig.add(i);
+  });
+  return { teile, ungueltig };
+}
+
+/** Liest Rabatt bzw. Festpreis (gilt für alle Bauteile). Null, wenn ungültig. */
+function lesePreis() {
   const modus = preisModus();
-  // Nur das aktive Preisfeld prüfen (Rabatt oder Festpreis)
   const inaktiv = modus === 'festpreis' ? 'rabatt' : 'festpreis';
   setzeFehler(elem(inaktiv), '');
-  for (const [id, regel] of Object.entries(AUFTRAG_REGELN)) {
-    if (id === inaktiv) continue;
-    const { wert, fehler } = pruefeInput(elem(id), regel);
-    if (fehler) gueltig = false;
-    werte[id] = wert;
-  }
-  if (!gueltig) return null;
-  return {
-    filamentId: elem('filament').value,
-    masseProStueck: werte.masse,
-    supportProStueck: werte.support,
-    purgeProStueck: werte.purge,
-    druckStunden: werte.druckStunden,
-    druckMinuten: werte.druckMinuten,
-    konstruktionStunden: werte.konstruktionStunden,
-    konstruktionMinuten: werte.konstruktionMinuten,
-    stueckzahl: werte.stueckzahl,
-    preisModus: modus,
-    rabatt: modus === 'rabatt' ? werte.rabatt : 0,
-    festpreis: modus === 'festpreis' ? werte.festpreis : null
-  };
+  const { wert, fehler } = pruefeInput(elem(modus), AUFTRAG_REGELN[modus]);
+  if (fehler) return null;
+  return { preisModus: modus, rabatt: modus === 'rabatt' ? wert : 0, festpreis: modus === 'festpreis' ? wert : null };
+}
+
+const bauteilName = (b, i) => (b.bezeichnung || '').trim() || `Bauteil ${i + 1}`;
+
+/** Reiterleiste: ein Reiter je Bauteil (rot, wenn ungültig) und „+ Bauteil“. */
+function zeichneBauteilTabs(ungueltig = new Set()) {
+  elem('bauteil-tabs').replaceChildren(
+    ...bauteile.map((b, i) => h('button', {
+      type: 'button',
+      role: 'tab',
+      class: 'bauteil-tab' + (i === aktivesBauteil ? ' aktiv' : '') + (ungueltig.has(i) ? ' ungueltig' : ''),
+      'aria-selected': String(i === aktivesBauteil),
+      title: ungueltig.has(i) ? 'Dieses Bauteil enthält ungültige Werte' : null,
+      onclick: () => wechsleBauteil(i)
+    }, h('span', { class: 'tab-nr', text: String(i + 1) }), h('span', { class: 'tab-name', text: bauteilName(b, i) }))),
+    h('button', { type: 'button', class: 'bauteil-tab neu', text: '+ Bauteil', onclick: bauteilHinzufuegen })
+  );
+  elem('bauteil-entfernen').hidden = bauteile.length < 2;
+}
+
+function wechsleBauteil(i) {
+  if (i === aktivesBauteil) return;
+  speichereFormInBauteil();
+  aktivesBauteil = i;
+  ladeBauteilInForm();
+  aktualisiere();
+}
+
+function bauteilHinzufuegen() {
+  speichereFormInBauteil();
+  // Neues Bauteil übernimmt das Filament des aktuellen (oft gleich)
+  bauteile.push(neuesBauteil(elem('filament').value));
+  aktivesBauteil = bauteile.length - 1;
+  ladeBauteilInForm();
+  aktualisiere();
+  elem('bezeichnung').focus();
+}
+
+function bauteilEntfernen() {
+  if (bauteile.length < 2) return;
+  speichereFormInBauteil();
+  const name = bauteilName(bauteile[aktivesBauteil], aktivesBauteil);
+  if (!confirm(`„${name}“ aus der Kalkulation entfernen?`)) return;
+  bauteile.splice(aktivesBauteil, 1);
+  aktivesBauteil = Math.min(aktivesBauteil, bauteile.length - 1);
+  ladeBauteilInForm();
+  aktualisiere();
 }
 
 /** 'rabatt' oder 'festpreis' */
@@ -200,11 +296,9 @@ function onPreisModusGeaendert() {
 }
 
 function leereAuftrag() {
-  elem('bezeichnung').value = '';
-  for (const id of ['masse', 'support', 'purge', 'druckStunden', 'druckMinuten', 'konstruktionStunden', 'konstruktionMinuten']) {
-    elem(id).value = '';
-  }
-  elem('stueckzahl').value = '1';
+  bauteile = [neuesBauteil(elem('filament').value)];
+  aktivesBauteil = 0;
+  ladeBauteilInForm();
   elem('rabatt').value = '0';
   elem('festpreis').value = '';
   setzePreisModus('rabatt');
@@ -244,21 +338,30 @@ function angebotBearbeiten(angebot) {
  * bearbeiten = true: Das Angebot wird danach mit „Änderungen speichern“ überschrieben.
  */
 function inKalkulationLaden(vorgang, bearbeiten = false) {
-  const e = vorgang.eingaben;
-  const filament = daten.einstellungen.filamente.find(f => f.name === vorgang.filament.name);
-  elem('bezeichnung').value = vorgang.bezeichnung || '';
-  if (filament) elem('filament').value = filament.id;
-  elem('masse').value = formatEingabe(e.masseProStueck);
-  elem('support').value = e.supportProStueck ? formatEingabe(e.supportProStueck) : '';
-  elem('purge').value = e.purgeProStueck ? formatEingabe(e.purgeProStueck) : '';
-  elem('druckStunden').value = formatEingabe(e.druckStunden);
-  elem('druckMinuten').value = formatEingabe(e.druckMinuten);
-  elem('konstruktionStunden').value = formatEingabe(e.konstruktionStunden);
-  elem('konstruktionMinuten').value = formatEingabe(e.konstruktionMinuten);
-  elem('stueckzahl').value = formatEingabe(e.stueckzahl);
-  const festpreis = e.preisModus === 'festpreis';
-  elem('rabatt').value = festpreis ? '0' : formatEingabe(e.rabatt);
-  elem('festpreis').value = festpreis ? formatEingabe(e.festpreis) : '';
+  const fehlend = new Set();   // Filamente, die es nicht mehr gibt
+  const zahl = (x, leer = '') => (x ? formatEingabe(x) : leer);
+  bauteile = vorgang.positionen.map(p => {
+    const e = p.eingaben;
+    const filament = daten.einstellungen.filamente.find(f => f.name === p.filament.name);
+    if (!filament) fehlend.add(p.filament.name);
+    return {
+      bezeichnung: p.bezeichnung || '',
+      filament: filament ? filament.id : ((daten.einstellungen.filamente[0] || {}).id || ''),
+      masse: zahl(e.masseProStueck, '0'),
+      support: zahl(e.supportProStueck),
+      purge: zahl(e.purgeProStueck),
+      druckStunden: zahl(e.druckStunden, '0'),
+      druckMinuten: zahl(e.druckMinuten, '0'),
+      konstruktionStunden: zahl(e.konstruktionStunden, '0'),
+      konstruktionMinuten: zahl(e.konstruktionMinuten, '0'),
+      stueckzahl: zahl(e.stueckzahl, '1')
+    };
+  });
+  aktivesBauteil = 0;
+  ladeBauteilInForm();
+  const festpreis = vorgang.preis.preisModus === 'festpreis';
+  elem('rabatt').value = festpreis ? '0' : formatEingabe(vorgang.preis.rabatt || 0);
+  elem('festpreis').value = festpreis ? formatEingabe(vorgang.preis.festpreis) : '';
   setzePreisModus(festpreis ? 'festpreis' : 'rabatt');
   elem('kunde-name').value = vorgang.kunde.name || '';
   elem('kunde-adresse').value = vorgang.kunde.adresse || '';
@@ -272,8 +375,8 @@ function inKalkulationLaden(vorgang, bearbeiten = false) {
   const hinweis = bearbeiten
     ? `Angebot ${vorgang.nummer} zum Bearbeiten geladen (Preise nach aktuellen Einstellungen).`
     : `${vorgang.nummer} in die Kalkulation geladen (mit aktuellen Preisen).`;
-  zeigeToast(filament ? hinweis
-    : `${vorgang.nummer} geladen – Filament „${vorgang.filament.name}“ gibt es nicht mehr, bitte neu wählen.`);
+  zeigeToast(fehlend.size === 0 ? hinweis
+    : `${vorgang.nummer} geladen – Filament ${[...fehlend].map(n => `„${n}“`).join(', ')} gibt es nicht mehr, bitte neu wählen.`);
 }
 
 function zeichneFilamentAuswahl() {
@@ -296,17 +399,24 @@ function zeigePreisProGramm() {
 
 /** Berechnet die Kalkulation neu und zeigt das Ergebnis an. */
 function aktualisiere() {
+  if (bauteile.length === 0) bauteile = [neuesBauteil()];
+  speichereFormInBauteil();
   zeigePreisProGramm();
   zeigePreisModus();
-  setzeText('r-bezeichnung', elem('bezeichnung').value.trim());
-  const auftrag = leseAuftrag();
+  const { teile, ungueltig } = leseBauteile();
+  const preis = lesePreis();
+  zeichneBauteilTabs(ungueltig);
+  setzeText('r-bezeichnung', bauteile.map(b => b.bezeichnung.trim()).filter(Boolean).join(', '));
   const auswertung = elem('auswertung');
   const hinweis = elem('auswertung-hinweis');
   aktuelleKalkulation = null;
 
   let meldung = '';
   if (daten.einstellungen.filamente.length === 0) meldung = 'Bitte zuerst in den Einstellungen ein Filament anlegen.';
-  else if (!auftrag) meldung = 'Bitte die rot markierten Eingaben korrigieren.';
+  else if (ungueltig.has(aktivesBauteil) || !preis) meldung = 'Bitte die rot markierten Eingaben korrigieren.';
+  else if (ungueltig.size) {
+    meldung = `Bitte ${[...ungueltig].map(i => `„${bauteilName(bauteile[i], i)}“`).join(', ')} prüfen – dort ist etwas ungültig.`;
+  }
   else if (!einstellungenGueltig) meldung = 'Bitte die rot markierten Einstellungen korrigieren.';
 
   if (meldung) {
@@ -318,6 +428,7 @@ function aktualisiere() {
     for (const el of auswertung.querySelectorAll('[data-wert]')) el.textContent = '–';
     setzeText('r-material-gramm', '');
     for (const el of auswertung.querySelectorAll('[data-material-detail]')) el.hidden = true;
+    elem('bauteil-uebersicht').hidden = true;
     aktualisiereAktionen(meldung);
     return;
   }
@@ -325,9 +436,15 @@ function aktualisiere() {
   auswertung.classList.remove('inaktiv');
   hinweis.hidden = true;
 
-  const r = berechnePreis(auftrag, daten.einstellungen);
-  aktuelleKalkulation = { eingaben: auftrag, ergebnis: r };
+  const r = berechneAngebot(teile, preis, daten.einstellungen);
+  aktuelleKalkulation = { bauteile: teile, preis, ergebnis: r };
   letzterEndpreis = r.endpreis;
+
+  // Übersicht je Bauteil (nur bei mehreren)
+  elem('bauteil-uebersicht').hidden = teile.length < 2;
+  elem('bauteil-liste').replaceChildren(...teile.map((t, i) => h('div', {},
+    h('dt', {}, `${i + 1}. ${bauteilName(t, i)} `, h('span', { class: 'klein', text: `${formatZahl(t.stueckzahl)} Stk.` })),
+    h('dd', { text: formatEuro(r.teile[i].listenpreis) }))));
 
   setzeText('r-material', formatEuro(r.materialkosten));
   setzeText('r-material-gramm', `(${formatZahl(r.materialGesamtGramm)} g)`);
@@ -340,7 +457,8 @@ function aktualisiere() {
   setzeText('r-maschine', formatEuro(r.maschinenkosten));
   setzeText('r-pauschale', formatEuro(r.maschinenPauschale));
   setzeText('r-pauschale-text', r.maschinenPauschale > 0
-    ? `(${formatZahl(auftrag.stueckzahl)} × ${formatEuro(daten.einstellungen.maschinenPauschale)})` : '');
+    ? `(${formatZahl(r.maschinenPauschale / daten.einstellungen.maschinenPauschale)} × ` +
+      `${formatEuro(daten.einstellungen.maschinenPauschale)})` : '');
   setzeText('r-abnutzung', formatEuro(r.maschinenAbnutzung));
   setzeText('r-wartung', formatEuro(r.maschinenWartung));
   setzeText('r-strom', formatEuro(r.maschinenStrom));
@@ -361,8 +479,9 @@ function aktualisiere() {
   setzeText('r-rabatt', (r.rabattBetrag >= 0 ? '− ' : '+ ') + formatEuro(Math.abs(r.rabattBetrag)));
   setzeText('r-endpreis', formatEuro(r.endpreis));
   setzeText('r-endpreis-zeile', formatEuro(r.endpreis));
-  setzeText('r-stueck', formatEuro(r.preisProStueck));
-  setzeText('r-stueckzahl', String(auftrag.stueckzahl));
+  setzeText('r-stueck-zeile', teile.length === 1
+    ? `${formatEuro(r.preisProStueck)} pro Stück (${formatZahl(r.stueckzahlGesamt)} Stk.)`
+    : `${teile.length} Bauteile · ${formatZahl(r.stueckzahlGesamt)} Stück gesamt`);
   setzeText('r-gewinn', formatEuro(r.gewinn));
   setzeText('r-gewinn-prozent', formatProzent(r.gewinnProzent));
 
@@ -386,9 +505,9 @@ function aktualisiereAktionen(sperrgrund) {
 /** Erstellt aus der aktuellen Kalkulation einen Vorgang (noch ohne Nummer). */
 function vorgangAusKalkulation(jetzt = new Date()) {
   return erstelleVorgang({
-    eingaben: aktuelleKalkulation.eingaben,
+    bauteile: aktuelleKalkulation.bauteile,
+    preis: aktuelleKalkulation.preis,
     einstellungen: daten.einstellungen,
-    bezeichnung: elem('bezeichnung').value,
     kunde: { name: elem('kunde-name').value, adresse: elem('kunde-adresse').value },
     jetzt
   });
@@ -534,8 +653,12 @@ function aktualisiereZaehler() {
 
 /** Gemeinsamer Aufbau eines Listeneintrags (aufklappbar). */
 function vorgangKarte(v, { betrag, statusBadge, details, aktionen }) {
-  const e = v.eingaben;
-  const unterzeile = [v.kunde.name || 'ohne Kunde', `${formatZahl(e.stueckzahl)} Stk.`, v.filament.name].join(' · ');
+  const p = v.positionen;
+  const filamente = [...new Set(p.map(x => x.filament.name))].join(', ');
+  const menge = p.length === 1
+    ? `${formatZahl(p[0].eingaben.stueckzahl)} Stk.`
+    : `${p.length} Bauteile`;
+  const unterzeile = [v.kunde.name || 'ohne Kunde', menge, filamente].join(' · ');
   return h('details', { class: 'vorgang karte', 'data-id': v.id },
     h('summary', { class: 'vorgang-kopf' },
       h('span', { class: 'v-nummer' }, v.nummer,
@@ -554,25 +677,35 @@ function vorgangKarte(v, { betrag, statusBadge, details, aktionen }) {
 
 /** Linke Spalte: Kunde und Eingaben. */
 function vorgangAngaben(v, extra = []) {
-  const e = v.eingaben;
   return h('div', {},
     h('h4', { text: 'Angaben' }),
     dlListe([
       ['Kunde', v.kunde.name || '–'],
       v.kunde.adresse ? ['Adresse', h('span', { class: 'umbruch', text: v.kunde.adresse })] : null,
       ...extra,
-      ['Filament', `${v.filament.name} (${formatEuroKlein(v.filament.preisProGramm)}/g)`],
-      ['Masse pro Stück', `${formatZahl(e.masseProStueck)} g`],
-      e.supportProStueck ? ['Stützstrukturen pro Stück', `${formatZahl(e.supportProStueck)} g`] : null,
-      e.purgeProStueck ? ['Purge pro Stück', `${formatZahl(e.purgeProStueck)} g`] : null,
-      ['Druckzeit pro Stück', formatDauer(e.druckStunden, e.druckMinuten)],
-      ['Konstruktionszeit', formatDauer(e.konstruktionStunden, e.konstruktionMinuten)],
-      ['Stückzahl', formatZahl(e.stueckzahl)],
-      e.preisModus === 'festpreis'
-        ? ['Fester Endpreis', formatEuro(e.festpreis)]
-        : ['Rabatt', formatProzent(e.rabatt)]
-    ], 'posten kompakt')
+      v.preis.preisModus === 'festpreis'
+        ? ['Fester Endpreis', formatEuro(v.preis.festpreis)]
+        : ['Rabatt', formatProzent(v.preis.rabatt)]
+    ], 'posten kompakt'),
+    h('h4', { class: 'abstand-oben', text: v.positionen.length === 1 ? 'Bauteil' : `Bauteile (${v.positionen.length})` }),
+    dlListe(v.positionen.map((p, i) => [
+      h('span', {}, h('strong', { text: `${i + 1}. ${p.bezeichnung || 'Bauteil ' + (i + 1)}` }),
+        h('span', { class: 'umbruch bauteil-details', text: bauteilBeschreibung(p) })),
+      formatEuro(p.ergebnis.listenpreis)
+    ]), 'posten kompakt bauteil-posten')
   );
+}
+
+/** Kurzbeschreibung eines gespeicherten Bauteils, z. B. „10 Stk. · PLA · 50 g + 5 g Stützen · Druck 4 h“. */
+function bauteilBeschreibung(p) {
+  const e = p.eingaben;
+  const material = [`${formatZahl(e.masseProStueck)} g`,
+    e.supportProStueck ? `${formatZahl(e.supportProStueck)} g Stützen` : '',
+    e.purgeProStueck ? `${formatZahl(e.purgeProStueck)} g Purge` : ''].filter(Boolean).join(' + ');
+  const konstruktion = e.konstruktionStunden || e.konstruktionMinuten
+    ? `Konstruktion ${formatDauer(e.konstruktionStunden, e.konstruktionMinuten)}` : '';
+  return [`${formatZahl(e.stueckzahl)} Stk.`, p.filament.name, `${material} je Stück`,
+    `Druck ${formatDauer(e.druckStunden, e.druckMinuten)} je Stück`, konstruktion].filter(Boolean).join(' · ');
 }
 
 /** Rechte Spalte: Kostenaufschlüsselung (intern, nicht für den Kunden). */
@@ -586,7 +719,7 @@ function vorgangKosten(v) {
       ['Konstruktionskosten', formatEuro(r.konstruktionskosten)],
       ['Selbstkosten', formatEuro(r.selbstkosten), 'summe'],
       [`Listenpreis (+ ${formatProzent(v.gewinnaufschlag)})`, formatEuro(r.listenpreis)],
-      [v.eingaben.preisModus === 'festpreis' ? 'Anpassung auf Festpreis' : `Rabatt (${formatProzent(r.rabattProzent)})`,
+      [v.preis.preisModus === 'festpreis' ? 'Anpassung auf Festpreis' : `Rabatt (${formatProzent(r.rabattProzent)})`,
         (r.rabattBetrag >= 0 ? '− ' : '+ ') + formatEuro(Math.abs(r.rabattBetrag))],
       ['Endpreis', formatEuro(r.endpreis), 'summe'],
       ['Gewinn', `${formatEuro(r.gewinn)} (${formatProzent(r.gewinnProzent)})`, r.gewinn < 0 ? 'negativ-text' : '']
@@ -697,7 +830,6 @@ function angebotAnnehmen(angebot) {
   r.endpreis = angebotBetrag(angebot);
   r.gewinn = r.endpreis - r.selbstkosten;
   r.gewinnProzent = r.endpreis > 0 ? r.gewinn / r.endpreis * 100 : 0;
-  r.preisProStueck = r.endpreis / auftrag.eingaben.stueckzahl;
 
   daten.auftraege.unshift(auftrag);
   angebot.status = 'angenommen';
@@ -1150,8 +1282,12 @@ function starteApp() {
   fuelleEinstellungsFelder();
   zeichneFilamentListe();
   zeichneFilamentAuswahl();
+  bauteile = [neuesBauteil()];   // Kalkulation beginnt mit einem leeren Bauteil
+  aktivesBauteil = 0;
+  ladeBauteilInForm();
 
   // Kalkulation
+  elem('bauteil-entfernen').addEventListener('click', bauteilEntfernen);
   elem('auftrag-form').addEventListener('input', aktualisiere);
   elem('auftrag-form').addEventListener('change', aktualisiere);
   elem('auftrag-form').addEventListener('submit', e => e.preventDefault());

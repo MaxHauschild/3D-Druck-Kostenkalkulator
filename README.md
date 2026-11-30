@@ -9,15 +9,16 @@ Die App besteht nur aus HTML, CSS und JavaScript. Es gibt keinen Server, keine I
 ## Funktionen
 
 **Kalkulation**
+- **Mehrere Bauteile** pro Angebot oder Auftrag, jedes mit eigenem Filament, eigener Druckzeit und Stückzahl
 - Materialkosten aus Filament, Masse, **Stützstrukturen** und **Purge/Farbwechsel**, jeweils pro Stück
 - Maschinenkosten wahlweise **pauschal pro Druck + Strom** oder **detailliert** (Abnutzung + Wartung + Strom pro Stunde)
-- Konstruktionszeit als einmaliger Posten pro Auftrag
-- Gewinnaufschlag und dazu wahlweise **Rabatt in %** oder ein **fester Endpreis**
+- Konstruktionszeit als einmaliger Posten pro Bauteil
+- Gewinnaufschlag und dazu wahlweise **Rabatt in %** oder ein **fester Endpreis** für die Summe aller Bauteile
 - Die Auswertung aktualisiert sich bei jeder Eingabe und warnt, wenn der Preis unter den Selbstkosten liegt
 - Eingaben mit Komma oder Punkt (`12,5` und `12.5`), ungültige Werte werden rot markiert
 
 **Angebote**
-- Angebot als **PDF** mit Absender, Empfänger, Positionen, Rabatt/Nachlass und Gültigkeitsdatum
+- Angebot als **PDF** mit Empfänger, einer Position je Bauteil, Rabatt/Nachlass und Gültigkeitsdatum
 - Kunden sehen im PDF keine Selbstkosten und keinen Gewinn
 - Angebote lassen sich **bearbeiten**. Jede Änderung ergibt eine neue Version (V2, V3 …), die Nummer bleibt gleich
 - Ein angenommenes Angebot kann mit einem Klick **als Auftrag übernommen** werden
@@ -58,7 +59,9 @@ Danach kannst du kalkulieren.
 
 ### Kalkulation
 
-Trag die Werte aus deinem Slicer ein:
+Oben im Eingabebereich steht für jedes Bauteil ein Reiter. Mit **„+ Bauteil“** fügst du ein weiteres hinzu, ein Klick auf einen Reiter wechselt zum jeweiligen Bauteil. Ein Bauteil mit ungültigen Werten wird rot markiert. Die Auswertung zeigt die Summe aller Bauteile und darunter den Listenpreis je Bauteil.
+
+Trag für jedes Bauteil die Werte aus deinem Slicer ein:
 
 | Feld | Bedeutung |
 |------|-----------|
@@ -67,9 +70,9 @@ Trag die Werte aus deinem Slicer ein:
 | Stützstrukturen | optional, zusätzliches Material in g pro Stück |
 | Purge / Farbwechsel | optional, Abfall beim Farbwechsel in g pro Stück |
 | Druckzeit pro Stück | Stunden und Minuten |
-| Konstruktionszeit | einmal pro Auftrag, 0 wenn das Modell vom Kunden kommt |
+| Konstruktionszeit | einmal für dieses Bauteil, 0 wenn das Modell vom Kunden kommt |
 | Stückzahl | ganze Zahl ab 1 |
-| Rabatt % / Festpreis | Umschalter: prozentualer Rabatt auf den Listenpreis oder ein fester Gesamtpreis |
+| Rabatt % / Festpreis | gilt für alle Bauteile zusammen: prozentualer Rabatt auf den Listenpreis oder ein fester Gesamtpreis |
 
 Unter der Kalkulation stehen zwei Knöpfe:
 
@@ -107,7 +110,9 @@ Endpreis            = Listenpreis − Rabatt     (oder fester Endpreis)
 Gewinn              = Endpreis − Selbstkosten
 ```
 
-**Im Angebots-PDF** werden Druck und Konstruktion als getrennte Positionen aufgeführt, jeweils einschließlich Aufschlag. Damit Menge × Einzelpreis im Dokument genau aufgeht, wird der Stückpreis auf Cent gerundet. Dadurch kann der Angebotsbetrag um wenige Cent vom Endpreis der Kalkulation abweichen. Bei einem Festpreis steht genau dieser Betrag im PDF, die Differenz zum Listenpreis erscheint als „Nachlass“ bzw. „Zuschlag“.
+Bei mehreren Bauteilen wird jedes Bauteil einzeln so berechnet. Die Kosten werden addiert, und Rabatt oder Festpreis gelten für die Summe.
+
+**Im Angebots-PDF** bekommt jedes Bauteil eine eigene Position. Die Konstruktion aller Bauteile steht in einer gemeinsamen Position, jeweils einschließlich Aufschlag. Damit Menge × Einzelpreis im Dokument genau aufgeht, wird der Stückpreis auf Cent gerundet. Dadurch kann der Angebotsbetrag um wenige Cent vom Endpreis der Kalkulation abweichen. Bei einem Festpreis steht genau dieser Betrag im PDF, die Differenz zum Listenpreis erscheint als „Nachlass“ bzw. „Zuschlag“.
 
 ### Standardwerte beim ersten Start
 
@@ -177,6 +182,5 @@ Bewusst noch nicht umgesetzt, als mögliche Erweiterungen:
 - Berechnung der Mehrwertsteuer. Ein Hinweis wie „Gemäß § 19 UStG wird keine Umsatzsteuer berechnet“ lässt sich als Zusatztext im Angebot hinterlegen
 - Fehldruck-Zuschlag und Nachbearbeitungszeit
 - Mindestpreis pro Auftrag und Mengenrabatt-Staffeln
-- Mehrere Druckobjekte in einem Auftrag oder Angebot
 - Rechnungen
 - G-Code-Datei einlesen und Masse und Druckzeit automatisch übernehmen

@@ -122,20 +122,8 @@ function berechnePreis(auftrag, einstellungen) {
   // Preisanpassung: Rabatt in % oder fester Endpreis.
   // Beim Festpreis ist rabattBetrag die Differenz zum Listenpreis
   // (negativ, wenn der Festpreis über dem Listenpreis liegt).
-  const festpreisModus = auftrag.preisModus === 'festpreis';
-  let rabattBetrag, endpreis, rabattProzent;
-  if (festpreisModus) {
-    endpreis = auftrag.festpreis;
-    rabattBetrag = listenpreis - endpreis;
-    rabattProzent = listenpreis > 0 ? rabattBetrag / listenpreis * 100 : 0;
-  } else {
-    rabattBetrag = listenpreis * (auftrag.rabatt / 100);
-    endpreis = listenpreis - rabattBetrag;
-    rabattProzent = auftrag.rabatt;
-  }
-  const gewinn = endpreis - selbstkosten;
-  const gewinnProzent = endpreis > 0 ? gewinn / endpreis * 100 : 0;
-  const preisProStueck = endpreis / stueckzahl;
+  const preis = preisanpassung(listenpreis, selbstkosten, auftrag);
+  const preisProStueck = preis.endpreis / stueckzahl;
 
   return {
     filament,
@@ -158,14 +146,70 @@ function berechnePreis(auftrag, einstellungen) {
     konstruktionskosten,
     selbstkosten,
     listenpreis,
+    ...preis,
+    preisProStueck
+  };
+}
+
+/**
+ * Rabatt in % oder fester Endpreis auf einen Listenpreis anwenden.
+ * preis = { preisModus: 'rabatt' | 'festpreis', rabatt, festpreis }
+ * Beim Festpreis ist rabattBetrag die Differenz zum Listenpreis
+ * (negativ, wenn der Festpreis über dem Listenpreis liegt).
+ */
+function preisanpassung(listenpreis, selbstkosten, preis) {
+  const festpreisModus = preis.preisModus === 'festpreis';
+  let rabattBetrag, endpreis, rabattProzent;
+  if (festpreisModus) {
+    endpreis = preis.festpreis;
+    rabattBetrag = listenpreis - endpreis;
+    rabattProzent = listenpreis > 0 ? rabattBetrag / listenpreis * 100 : 0;
+  } else {
+    rabattBetrag = listenpreis * ((preis.rabatt || 0) / 100);
+    endpreis = listenpreis - rabattBetrag;
+    rabattProzent = preis.rabatt || 0;
+  }
+  const gewinn = endpreis - selbstkosten;
+  return {
     preisModus: festpreisModus ? 'festpreis' : 'rabatt',
     rabattProzent,
     rabattBetrag,
     endpreis,
     gewinn,
-    gewinnProzent,
-    preisProStueck,
+    gewinnProzent: endpreis > 0 ? gewinn / endpreis * 100 : 0,
     unterSelbstkosten: gewinn < 0
+  };
+}
+
+/* Kostenwerte, die über mehrere Bauteile aufsummiert werden */
+const SUMMEN_FELDER = [
+  'materialGesamtGramm', 'materialkosten', 'materialModell', 'materialSupport', 'materialPurge',
+  'maschinenkosten', 'maschinenAbnutzung', 'maschinenWartung', 'maschinenPauschale', 'maschinenStrom',
+  'konstruktionskosten', 'selbstkosten', 'listenpreis'
+];
+
+/**
+ * Berechnet ein Angebot bzw. einen Auftrag mit mehreren Bauteilen.
+ * Jedes Bauteil wird wie mit berechnePreis() einzeln kalkuliert (ohne Rabatt),
+ * die Kosten werden addiert. Rabatt oder Festpreis gelten für die Summe.
+ *
+ * bauteile = [{ bezeichnung, filamentId, masseProStueck, supportProStueck, purgeProStueck,
+ *               druckStunden, druckMinuten, konstruktionStunden, konstruktionMinuten, stueckzahl }]
+ * preis    = { preisModus, rabatt, festpreis }
+ */
+function berechneAngebot(bauteile, preis, einstellungen) {
+  const teile = bauteile.map(b => berechnePreis({ ...b, preisModus: 'rabatt', rabatt: 0 }, einstellungen));
+  const summen = {};
+  for (const feld of SUMMEN_FELDER) summen[feld] = teile.reduce((s, t) => s + t[feld], 0);
+  const stueckzahlGesamt = bauteile.reduce((s, b) => s + b.stueckzahl, 0);
+  const angepasst = preisanpassung(summen.listenpreis, summen.selbstkosten, preis);
+  return {
+    teile,
+    ...summen,
+    ...angepasst,
+    stueckzahlGesamt,
+    // Preis pro Stück ist nur bei einem einzigen Bauteil eindeutig
+    preisProStueck: bauteile.length === 1 ? angepasst.endpreis / bauteile[0].stueckzahl : null
   };
 }
 
@@ -352,17 +396,41 @@ function dateinameTeil(text, maxLaenge = 40) {
  * Alle Werte werden kopiert, damit spätere Änderungen an den Einstellungen
  * gespeicherte Vorgänge nicht verändern.
  */
-function erstelleVorgang({ eingaben, einstellungen, bezeichnung = '', kunde = {}, jetzt = new Date(), id }) {
-  const r = berechnePreis(eingaben, einstellungen);
+function erstelleVorgang({ bauteile, preis, eingaben, einstellungen, bezeichnung, kunde = {}, jetzt = new Date(), id }) {
+  // Kurzform mit nur einem Druckobjekt: eingaben enthält Bauteil und Preisanpassung zusammen
+  if (eingaben) {
+    bauteile = [{ ...eingaben, bezeichnung: bezeichnung || eingaben.bezeichnung || '' }];
+    preis = { preisModus: eingaben.preisModus || 'rabatt', rabatt: eingaben.rabatt || 0, festpreis: eingaben.festpreis ?? null };
+  }
+  const r = berechneAngebot(bauteile, preis, einstellungen);
+
+  const positionen = bauteile.map((b, i) => {
+    const t = r.teile[i];
+    const { bezeichnung: name, preisModus, rabatt, festpreis, ...werte } = b; // nur die Bauteilwerte
+    return {
+      bezeichnung: (name || '').trim(),
+      filament: t.filament
+        ? { name: t.filament.name, preisProGramm: t.preisProGramm }
+        : { name: '–', preisProGramm: 0 },
+      eingaben: werte,
+      ergebnis: {
+        materialkosten: t.materialkosten,
+        maschinenkosten: t.maschinenkosten,
+        konstruktionskosten: t.konstruktionskosten,
+        selbstkosten: t.selbstkosten,
+        listenpreis: t.listenpreis
+      }
+    };
+  });
+
   return {
     id: id || 'v' + jetzt.getTime().toString(36) + Math.random().toString(36).slice(2, 6),
     erstelltAm: jetzt.toISOString(),
-    bezeichnung: bezeichnung.trim(),
+    bezeichnung: bauteilTitel(positionen),
     kunde: { name: (kunde.name || '').trim(), adresse: (kunde.adresse || '').trim() },
-    filament: r.filament
-      ? { name: r.filament.name, preisProGramm: r.preisProGramm }
-      : { name: '–', preisProGramm: 0 },
-    eingaben: { ...eingaben },
+    positionen,
+    preis: { preisModus: r.preisModus, rabatt: r.preisModus === 'rabatt' ? r.rabattProzent : 0,
+      festpreis: r.preisModus === 'festpreis' ? r.endpreis : null },
     gewinnaufschlag: einstellungen.gewinnaufschlag,
     ergebnis: {
       materialkosten: r.materialkosten,
@@ -374,9 +442,41 @@ function erstelleVorgang({ eingaben, einstellungen, bezeichnung = '', kunde = {}
       rabattBetrag: r.rabattBetrag,
       endpreis: r.endpreis,
       gewinn: r.gewinn,
-      gewinnProzent: r.gewinnProzent,
-      preisProStueck: r.preisProStueck
+      gewinnProzent: r.gewinnProzent
     }
+  };
+}
+
+/** Titel aus den Bauteilnamen, z. B. „Halterung, Deckel“ (leer, wenn keins benannt ist). */
+function bauteilTitel(positionen) {
+  return positionen.map(p => p.bezeichnung).filter(Boolean).join(', ');
+}
+
+/**
+ * Wandelt einen gespeicherten Vorgang aus der Zeit vor den Bauteilen
+ * (ein Druckobjekt: eingaben + filament) in das neue Format um.
+ * Vorgänge im neuen Format werden unverändert zurückgegeben.
+ */
+function normalisiereVorgang(v) {
+  if (Array.isArray(v.positionen)) return v;
+  const { eingaben: e = {}, filament, ...rest } = v;
+  const { preisModus, rabatt, festpreis, ...werte } = e;
+  const r = v.ergebnis || {};
+  return {
+    ...rest,
+    positionen: [{
+      bezeichnung: v.bezeichnung || '',
+      filament: filament || { name: '–', preisProGramm: 0 },
+      eingaben: werte,
+      ergebnis: {
+        materialkosten: r.materialkosten || 0,
+        maschinenkosten: r.maschinenkosten || 0,
+        konstruktionskosten: r.konstruktionskosten || 0,
+        selbstkosten: r.selbstkosten || 0,
+        listenpreis: r.listenpreis ?? (r.selbstkosten || 0) * (1 + (v.gewinnaufschlag || 0) / 100)
+      }
+    }],
+    preis: { preisModus: preisModus || 'rabatt', rabatt: rabatt || 0, festpreis: festpreis ?? null }
   };
 }
 
@@ -388,35 +488,49 @@ function erstelleVorgang({ eingaben, einstellungen, bezeichnung = '', kunde = {}
  * Endpreis der Kalkulation abweichen.
  */
 function angebotsSummen(vorgang) {
-  const e = vorgang.eingaben;
-  const r = vorgang.ergebnis;
-  const faktor = 1 + vorgang.gewinnaufschlag / 100;
-  const n = e.stueckzahl;
-  const druckAnteil = (r.materialkosten + r.maschinenkosten) * faktor;
-  const konstruktionAnteil = r.konstruktionskosten * faktor;
+  const v = normalisiereVorgang(vorgang);
+  const faktor = 1 + v.gewinnaufschlag / 100;
+  const mehrere = v.positionen.length > 1;
 
-  const positionen = [];
-  if (druckAnteil > 0 || konstruktionAnteil === 0) {
+  // Eine Position je Bauteil (Material + Maschine inkl. Aufschlag)
+  const druckPositionen = v.positionen.map((p, i) => {
+    const e = p.eingaben;
+    const n = e.stueckzahl;
+    const druckAnteil = (p.ergebnis.materialkosten + p.ergebnis.maschinenkosten) * faktor;
     const einzelpreis = runde2(druckAnteil / n);
     const support = e.supportProStueck || 0;
     const purge = e.purgeProStueck || 0;
     const zusatz = [support > 0 ? 'Stützstrukturen' : '', purge > 0 ? 'Farbwechsel' : ''].filter(Boolean).join(' und ');
-    positionen.push({
-      text: vorgang.bezeichnung || '3D-Druck',
-      details: `3D-Druck in ${vorgang.filament.name}, ` +
+    return {
+      druckAnteil,
+      text: p.bezeichnung || (mehrere ? `Bauteil ${i + 1}` : '3D-Druck'),
+      details: `3D-Druck in ${p.filament.name}, ` +
         `${formatZahl(e.masseProStueck + support + purge)} g Material${zusatz ? ` (inkl. ${zusatz})` : ''} und ` +
         `${formatDauer(e.druckStunden, e.druckMinuten)} Druckzeit je Stück`,
       menge: n,
       einheit: 'Stk.',
       einzelpreis,
       gesamt: runde2(einzelpreis * n)
-    });
-  }
+    };
+  });
+
+  // Konstruktion aller Bauteile in einer Position zusammenfassen
+  const mitKonstruktion = v.positionen.filter(p => p.ergebnis.konstruktionskosten > 0);
+  const konstruktionAnteil = mitKonstruktion.reduce((s, p) => s + p.ergebnis.konstruktionskosten, 0) * faktor;
+
+  // Bauteile ohne Druckkosten weglassen – außer es gäbe sonst gar keine Position
+  let positionen = druckPositionen.filter(p => p.druckAnteil > 0);
+  if (positionen.length === 0 && konstruktionAnteil === 0) positionen = druckPositionen;
+  positionen = positionen.map(({ druckAnteil, ...p }) => p);
+
   if (konstruktionAnteil > 0) {
     const preis = runde2(konstruktionAnteil);
+    const dauer = p => formatDauer(p.eingaben.konstruktionStunden, p.eingaben.konstruktionMinuten);
     positionen.push({
       text: 'Konstruktion / 3D-Modellierung',
-      details: `Einmalig, ${formatDauer(e.konstruktionStunden, e.konstruktionMinuten)}`,
+      details: mehrere
+        ? 'Einmalig: ' + mitKonstruktion.map(p => `${p.bezeichnung || 'Bauteil ' + (v.positionen.indexOf(p) + 1)} ${dauer(p)}`).join(', ')
+        : `Einmalig, ${dauer(mitKonstruktion[0])}`,
       menge: 1,
       einheit: 'pausch.',
       einzelpreis: preis,
@@ -425,6 +539,7 @@ function angebotsSummen(vorgang) {
   }
 
   const zwischensumme = runde2(positionen.reduce((s, p) => s + p.gesamt, 0));
+  const e = v.preis;
 
   // Festpreis: der Gesamtbetrag ist fest, die Differenz wird als Nachlass
   // (oder Zuschlag, falls der Festpreis höher ist) ausgewiesen.
@@ -545,10 +660,13 @@ function pruefeVorgaenge(liste, name) {
   if (liste === undefined) return [];
   if (!Array.isArray(liste)) throw new Error(`„${name}“ muss eine Liste sein.`);
   return liste.map((v, i) => {
+    const neuesFormat = v && Array.isArray(v.positionen) && v.positionen.length > 0 &&
+      v.positionen.every(p => p && p.eingaben && p.ergebnis && p.filament) && v.preis;
+    const altesFormat = v && v.eingaben && typeof v.eingaben === 'object';
     const ok = v && typeof v === 'object' && typeof v.id === 'string' && typeof v.nummer === 'string' &&
-      v.ergebnis && typeof v.ergebnis.endpreis === 'number' && v.eingaben && typeof v.eingaben === 'object';
+      v.ergebnis && typeof v.ergebnis.endpreis === 'number' && (neuesFormat || altesFormat);
     if (!ok) throw new Error(`Eintrag ${i + 1} in „${name}“ ist unvollständig.`);
-    return v;
+    return normalisiereVorgang(v);   // ältere Einträge (ein Druckobjekt) ins Bauteil-Format bringen
   });
 }
 

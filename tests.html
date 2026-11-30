@@ -35,6 +35,20 @@
       try { fn(); return false; } catch (e) { return true; }
     }
 
+    function bauteil(werte) {
+      const { preisModus, rabatt, festpreis, ...rest } = auftrag(werte);
+      return Object.assign({ bezeichnung: '' }, rest);
+    }
+    function zweiBauteileListe() {
+      return [
+        bauteil({ bezeichnung: 'Halterung', masseProStueck: 50, druckStunden: 4, konstruktionStunden: 1 }),
+        bauteil({ bezeichnung: 'Deckel', filamentId: 'tpu', masseProStueck: 25, druckStunden: 1, druckMinuten: 20, stueckzahl: 3 })
+      ];
+    }
+    function zweiBauteile() {
+      return berechneAngebot(zweiBauteileListe(), { preisModus: 'rabatt', rabatt: 10 }, standardEinstellungen());
+    }
+
     function festpreis(eingaben, preis) {
       return Object.assign({}, eingaben, { preisModus: 'festpreis', festpreis: preis });
     }
@@ -205,7 +219,7 @@
       ['Nummer: neues Jahr beginnt bei 001', () => naechsteNummer('AN', [{ nummer: 'AN-2026-012' }], 2027), 'AN-2027-001'],
       ['Vorgang: Werte aus Test 2 werden festgehalten', () => {
         const v = testAngebot();
-        return runde2(v.ergebnis.endpreis) === 57.45 && v.filament.name === 'PLA' && v.eingaben.stueckzahl === 10;
+        return runde2(v.ergebnis.endpreis) === 57.45 && v.positionen[0].filament.name === 'PLA' && v.positionen[0].eingaben.stueckzahl === 10;
       }, true],
       ['Vorgang: spätere Preisänderung ändert ihn nicht', () => {
         const e = standardEinstellungen();
@@ -314,6 +328,42 @@
         const t = pdfAlsText(erzeugeAngebotPdf(Object.assign(testAngebot(), { version: 2 }), testAbsender));
         return t.includes('(Version)') && t.includes('/Title (Angebot AN-2026-001 \\(Version 2\\))');
       }, true],
+      // Mehrere Bauteile
+      ['Bauteile: ein Bauteil rechnet wie berechnePreis (Test 2 → 57,45 €)', () => runde2(berechneAngebot(
+        [bauteil({ masseProStueck: 50, druckStunden: 4, konstruktionStunden: 1, stueckzahl: 10 })],
+        { preisModus: 'rabatt', rabatt: 10 }, standardEinstellungen()).endpreis), 57.45],
+      ['Bauteile: Test 1 + Test 4 zusammen – Material 4,00 €', () => runde2(zweiBauteile().materialkosten), 4],
+      ['Bauteile: Test 1 + Test 4 zusammen – Maschine 2,82 €', () => runde2(zweiBauteile().maschinenkosten), 2.82],
+      ['Bauteile: Test 1 + Test 4 zusammen – Selbstkosten 31,82 €', () => runde2(zweiBauteile().selbstkosten), 31.82],
+      ['Bauteile: Test 1 + Test 4 zusammen – Listenpreis 41,37 €', () => runde2(zweiBauteile().listenpreis), 41.37],
+      ['Bauteile: 10 % Rabatt auf die Summe – Endpreis 37,23 €', () => runde2(zweiBauteile().endpreis), 37.23],
+      ['Bauteile: Gewinn 5,41 €', () => runde2(zweiBauteile().gewinn), 5.41],
+      ['Bauteile: Stückzahl gesamt 4, kein Preis pro Stück', () =>
+        zweiBauteile().stueckzahlGesamt === 4 && zweiBauteile().preisProStueck === null, true],
+      ['Bauteile: Festpreis gilt für die Summe', () => runde2(berechneAngebot(zweiBauteileListe(),
+        { preisModus: 'festpreis', festpreis: 40 }, standardEinstellungen()).endpreis), 40],
+      ['Bauteile: jedes Bauteil mit eigenem Filament', () => {
+        const v = erstelleVorgang({ bauteile: zweiBauteileListe(), preis: { preisModus: 'rabatt', rabatt: 0 }, einstellungen: standardEinstellungen() });
+        return v.positionen.map(p => p.filament.name + ' ' + runde2(p.ergebnis.materialkosten)).join(', ');
+      }, 'PLA 1, TPU 3'],
+      ['Bauteile: Titel aus den Namen', () => erstelleVorgang({ bauteile: zweiBauteileListe(),
+        preis: { preisModus: 'rabatt', rabatt: 0 }, einstellungen: standardEinstellungen() }).bezeichnung, 'Halterung, Deckel'],
+      ['Angebot mit 2 Bauteilen: 2 Druckpositionen + 1 Konstruktion', () => {
+        const s = angebotsSummen(erstelleVorgang({ bauteile: zweiBauteileListe(), preis: { preisModus: 'rabatt', rabatt: 0 }, einstellungen: standardEinstellungen() }));
+        return s.positionen.map(p => `${p.text}: ${p.menge} × ${p.einzelpreis} = ${p.gesamt}`).join(' | ') + ' | ' + s.gesamt;
+      }, 'Halterung: 1 × 3.13 = 3.13 | Deckel: 3 × 1.91 = 5.73 | Konstruktion / 3D-Modellierung: 1 × 32.5 = 32.5 | 41.36'],
+      ['Angebot mit 2 Bauteilen: Konstruktion nennt das Bauteil', () => angebotsSummen(erstelleVorgang({ bauteile: zweiBauteileListe(),
+        preis: { preisModus: 'rabatt', rabatt: 0 }, einstellungen: standardEinstellungen() })).positionen[2].details, 'Einmalig: Halterung 1 h'],
+      ['Alter Vorgang (ein Druckobjekt) wird umgewandelt', () => {
+        const alt = { id: 'a', nummer: 'AU-2026-001', bezeichnung: 'Halter', filament: { name: 'PLA', preisProGramm: 0.02 },
+          eingaben: { filamentId: 'pla', masseProStueck: 50, druckStunden: 4, druckMinuten: 0, konstruktionStunden: 1,
+            konstruktionMinuten: 0, stueckzahl: 1, preisModus: 'festpreis', rabatt: 0, festpreis: 30 },
+          gewinnaufschlag: 30, ergebnis: { materialkosten: 1, maschinenkosten: 1.41, konstruktionskosten: 25, selbstkosten: 27.41, endpreis: 30 } };
+        const d = leseDateiInhalt(JSON.stringify({ einstellungen: {}, auftraege: [alt] })).auftraege[0];
+        return [d.positionen.length, d.positionen[0].bezeichnung, d.positionen[0].filament.name,
+          d.positionen[0].eingaben.masseProStueck, d.preis.preisModus, d.preis.festpreis, d.eingaben === undefined,
+          angebotsSummen(d).gesamt].join();
+      }, '1,Halter,PLA,50,festpreis,30,true,30'],
       // PDF
       ['PDF: Absendername steht nicht im Dokument (nur Adresse und Kontakt)', () => {
         const t = pdfAlsText(erzeugeAngebotPdf(testAngebot(), testAbsender));

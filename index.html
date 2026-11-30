@@ -48,13 +48,19 @@
       <!-- Eingaben -->
       <section class="karte" aria-labelledby="titel-auftrag">
         <div class="karte-kopf">
-          <h2 id="titel-auftrag">Druckobjekt</h2>
+          <h2 id="titel-auftrag">Bauteile</h2>
           <button type="button" id="neuer-auftrag" class="knopf knopf-zweit">Neue Kalkulation</button>
         </div>
 
+        <!-- Reiter: ein Reiter je Bauteil, „+ Bauteil“ fügt eines hinzu (wird von app.js gefüllt) -->
+        <div id="bauteil-tabs" class="bauteil-tabs" role="tablist" aria-label="Bauteile"></div>
+
         <form id="auftrag-form" novalidate autocomplete="off">
           <div class="feld">
-            <label for="bezeichnung">Bezeichnung <span class="optional">optional</span></label>
+            <div class="label-zeile">
+              <label for="bezeichnung">Bezeichnung des Bauteils <span class="optional">optional</span></label>
+              <button type="button" id="bauteil-entfernen" class="link-knopf klein" hidden>Bauteil entfernen</button>
+            </div>
             <input type="text" id="bezeichnung" placeholder="z. B. Halterung Kamera">
           </div>
 
@@ -99,7 +105,7 @@
           </div>
 
           <div class="feld">
-            <label for="konstruktionStunden">Konstruktionszeit <span class="optional">einmal pro Auftrag</span></label>
+            <label for="konstruktionStunden">Konstruktionszeit <span class="optional">einmal für dieses Bauteil</span></label>
             <div class="eingabe-zeile">
               <div class="eingabe"><input type="text" inputmode="decimal" id="konstruktionStunden" placeholder="0" aria-label="Konstruktionszeit Stunden"><span class="einheit">h</span></div>
               <div class="eingabe"><input type="text" inputmode="numeric" id="konstruktionMinuten" placeholder="0" aria-label="Konstruktionszeit Minuten"><span class="einheit">min</span></div>
@@ -113,6 +119,10 @@
               <div class="eingabe"><input type="text" inputmode="numeric" id="stueckzahl" value="1" placeholder="1"><span class="einheit">Stk.</span></div>
               <small class="fehler" aria-live="polite"></small>
             </div>
+          </div>
+
+          <!-- Gilt für alle Bauteile zusammen -->
+          <div class="preis-bereich">
             <div class="feld">
               <div class="label-zeile">
                 <label for="rabatt" id="preis-label">Rabatt</label>
@@ -124,6 +134,7 @@
               <div class="eingabe" data-preis="rabatt"><input type="text" inputmode="decimal" id="rabatt" value="0" placeholder="0"><span class="einheit">%</span></div>
               <div class="eingabe" data-preis="festpreis" hidden><input type="text" inputmode="decimal" id="festpreis" placeholder="Gesamtpreis" aria-label="Fester Endpreis"><span class="einheit">€</span></div>
               <small class="fehler" aria-live="polite"></small>
+              <small class="nebenwert umbruch preis-hinweis">Gilt für die Summe aller Bauteile.</small>
             </div>
           </div>
         </form>
@@ -141,10 +152,16 @@
         <div class="endpreis-box">
           <span class="endpreis-label">Kalkulierter Endpreis</span>
           <span id="r-endpreis" class="endpreis" data-wert>–</span>
-          <span class="endpreis-stueck"><span id="r-stueck" data-wert>–</span> pro Stück (<span id="r-stueckzahl">1</span> Stk.)</span>
+          <span class="endpreis-stueck" id="r-stueck-zeile" data-wert>–</span>
         </div>
 
         <p id="warnung" class="warnung" role="alert" hidden>Achtung: Der Preis liegt unter den Selbstkosten.</p>
+
+        <!-- Nur bei mehreren Bauteilen: Listenpreis je Bauteil -->
+        <div id="bauteil-uebersicht" hidden>
+          <h3>Bauteile <span class="klein">(Listenpreis)</span></h3>
+          <dl class="posten" id="bauteil-liste"></dl>
+        </div>
 
         <h3>Selbstkosten</h3>
         <dl class="posten">
