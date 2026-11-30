@@ -190,9 +190,10 @@ function erzeugeAngebotPdf(angebot, absender) {
   // Angebotsdaten rechts
   const info = [
     ['Angebotsnummer', angebot.nummer],
-    ['Datum', formatDatum(angebot.erstelltAm)],
+    (angebot.version || 1) > 1 ? ['Version', String(angebot.version)] : null,
+    ['Datum', formatDatum(angebot.geaendertAm || angebot.erstelltAm)],
     ['Gültig bis', formatDatum(angebot.gueltigBis)]
-  ];
+  ].filter(Boolean);
   info.forEach(([titel, wert], i) => {
     s.text(370, 168 + i * 14, titel, { groesse: 9, grau: 0.35 });
     s.text(R, 168 + i * 14, wert, { groesse: 9, ausrichtung: 'rechts' });
@@ -231,9 +232,12 @@ function erzeugeAngebotPdf(angebot, absender) {
     s.text(sp.gesamt - 4, y, wert, { groesse, fett, ausrichtung: 'rechts' });
     y += 16;
   };
-  if (summen.rabatt > 0) {
+  if (summen.rabatt !== 0) {
+    // Rabatt in % oder (beim Festpreis) Nachlass bzw. Zuschlag
+    const text = summen.rabattText || `Rabatt (${formatProzent(summen.rabattProzent)})`;
+    const vorzeichen = summen.rabatt > 0 ? '− ' : '+ ';
     summenZeile('Zwischensumme', formatEuro(summen.zwischensumme));
-    summenZeile(`Rabatt (${formatProzent(summen.rabattProzent)})`, '− ' + formatEuro(summen.rabatt));
+    summenZeile(text, vorzeichen + formatEuro(Math.abs(summen.rabatt)));
   }
   s.linie(330, y - 9, R, y - 9, { dicke: 1 });
   y += 4;
@@ -256,10 +260,26 @@ function erzeugeAngebotPdf(angebot, absender) {
   s.linie(L, 800, R, 800, { dicke: 0.4, grau: 0.75 });
   s.text(PDF_BREITE / 2, 813, fuss, { groesse: 8, grau: 0.45, ausrichtung: 'mitte' });
 
-  return pdfErzeugen(s, `Angebot ${angebot.nummer}`);
+  return pdfErzeugen(s, `Angebot ${angebotNummerMitVersion(angebot)}`);
 }
 
-/** Dateiname für das Angebots-PDF. */
+/**
+ * Dateiname für das Angebots-PDF, z. B.
+ * „Angebot_AN-2026-003_V2_Kamera-GmbH_Halterung-Kamera.pdf“.
+ * Version nur ab V2, Kunde und Bezeichnung nur, wenn vorhanden.
+ */
 function angebotDateiname(angebot) {
-  return `Angebot_${angebot.nummer}.pdf`;
+  const teile = [
+    'Angebot',
+    angebot.nummer,
+    (angebot.version || 1) > 1 ? `V${angebot.version}` : '',
+    dateinameTeil(angebot.kunde && angebot.kunde.name, 30),
+    dateinameTeil(angebot.bezeichnung, 40)
+  ];
+  return teile.filter(Boolean).join('_') + '.pdf';
+}
+
+/** Nummer mit Version für die Anzeige, z. B. „AN-2026-003 (Version 2)“. */
+function angebotNummerMitVersion(angebot) {
+  return (angebot.version || 1) > 1 ? `${angebot.nummer} (Version ${angebot.version})` : angebot.nummer;
 }

@@ -19,6 +19,8 @@ let daten = standardDaten();          // { einstellungen, auftraege, angebote }
 let einstellungenGueltig = true;      // alle Einstellungsfelder gültig?
 let aktuelleKalkulation = null;       // { eingaben, ergebnis } der gültigen Kalkulation
 let dialogArt = 'auftrag';            // 'auftrag' | 'angebot'
+let bearbeitung = null;               // { id } des Angebots, das gerade bearbeitet wird
+let letzterEndpreis = null;           // zum Vorausfüllen des Festpreises
 
 /* ---------------------------------------------------------------------
    Kleine Helfer
@@ -140,7 +142,12 @@ function uebernehmeDaten(neu) {
 function leseAuftrag() {
   let gueltig = true;
   const werte = {};
+  const modus = preisModus();
+  // Nur das aktive Preisfeld prüfen (Rabatt oder Festpreis)
+  const inaktiv = modus === 'festpreis' ? 'rabatt' : 'festpreis';
+  setzeFehler(elem(inaktiv), '');
   for (const [id, regel] of Object.entries(AUFTRAG_REGELN)) {
+    if (id === inaktiv) continue;
     const { wert, fehler } = pruefeInput(elem(id), regel);
     if (fehler) gueltig = false;
     werte[id] = wert;
@@ -149,46 +156,123 @@ function leseAuftrag() {
   return {
     filamentId: elem('filament').value,
     masseProStueck: werte.masse,
+    supportProStueck: werte.support,
+    purgeProStueck: werte.purge,
     druckStunden: werte.druckStunden,
     druckMinuten: werte.druckMinuten,
     konstruktionStunden: werte.konstruktionStunden,
     konstruktionMinuten: werte.konstruktionMinuten,
     stueckzahl: werte.stueckzahl,
-    rabatt: werte.rabatt
+    preisModus: modus,
+    rabatt: modus === 'rabatt' ? werte.rabatt : 0,
+    festpreis: modus === 'festpreis' ? werte.festpreis : null
   };
+}
+
+/** 'rabatt' oder 'festpreis' */
+function preisModus() {
+  const gewaehlt = document.querySelector('input[name="preisModus"]:checked');
+  return gewaehlt ? gewaehlt.value : 'rabatt';
+}
+
+function setzePreisModus(modus) {
+  for (const radio of document.querySelectorAll('input[name="preisModus"]')) radio.checked = radio.value === modus;
+  zeigePreisModus();
+}
+
+/** Zeigt je nach Modus das Rabatt- oder das Festpreisfeld. */
+function zeigePreisModus() {
+  const modus = preisModus();
+  for (const el of document.querySelectorAll('[data-preis]')) el.hidden = el.dataset.preis !== modus;
+  const label = elem('preis-label');
+  label.textContent = modus === 'festpreis' ? 'Fester Endpreis' : 'Rabatt';
+  label.htmlFor = modus;
+}
+
+/** Beim Wechsel auf Festpreis den aktuellen Endpreis als Startwert eintragen. */
+function onPreisModusGeaendert() {
+  if (preisModus() === 'festpreis' && !elem('festpreis').value.trim() && letzterEndpreis > 0) {
+    elem('festpreis').value = formatEingabe(runde2(letzterEndpreis).toFixed(2));
+  }
+  zeigePreisModus();
+  aktualisiere();
+  elem(preisModus()).focus();
 }
 
 function leereAuftrag() {
   elem('bezeichnung').value = '';
-  for (const id of ['masse', 'druckStunden', 'druckMinuten', 'konstruktionStunden', 'konstruktionMinuten']) {
+  for (const id of ['masse', 'support', 'purge', 'druckStunden', 'druckMinuten', 'konstruktionStunden', 'konstruktionMinuten']) {
     elem(id).value = '';
   }
   elem('stueckzahl').value = '1';
   elem('rabatt').value = '0';
-  for (const id of ['kunde-name', 'kunde-adresse', 'auftrag-termin', 'auftrag-notiz']) elem(id).value = '';
+  elem('festpreis').value = '';
+  setzePreisModus('rabatt');
+  for (const id of ['kunde-name', 'kunde-adresse', 'auftrag-termin', 'auftrag-notiz', 'angebot-gueltig']) elem(id).value = '';
+  bearbeitungBeenden();
   aktualisiere();
   elem('bezeichnung').focus();
 }
 
-/** Lädt die Eingaben eines gespeicherten Auftrags/Angebots zurück in die Kalkulation. */
-function inKalkulationLaden(vorgang) {
+/** Zeigt oder verbirgt den Bearbeitungsmodus (Angebot wird geändert). */
+function zeigeBearbeitung() {
+  const angebot = bearbeitung && daten.angebote.find(a => a.id === bearbeitung.id);
+  if (bearbeitung && !angebot) bearbeitung = null; // Angebot gibt es nicht mehr
+  elem('bearbeiten-banner').hidden = !angebot;
+  if (angebot) setzeText('bearbeiten-nummer', `Angebot ${angebot.nummer}`);
+  elem('auftrag-ausloesen').hidden = !!angebot;
+  setzeText('angebot-erstellen', angebot ? 'Änderungen speichern (PDF)' : 'Angebot erstellen (PDF)');
+  elem('angebot-erstellen').classList.toggle('knopf-haupt', !!angebot);
+  elem('angebot-erstellen').classList.toggle('knopf-zweit', !angebot);
+}
+
+function bearbeitungBeenden() {
+  bearbeitung = null;
+  zeigeBearbeitung();
+}
+
+/** Lädt ein Angebot zum Bearbeiten in die Kalkulation. */
+function angebotBearbeiten(angebot) {
+  if (angebot.auftragNummer && !confirm(
+    `Angebot ${angebot.nummer} wurde bereits als Auftrag ${angebot.auftragNummer} übernommen.\n` +
+    'Der Auftrag wird durch die Bearbeitung nicht verändert. Trotzdem bearbeiten?')) return;
+  inKalkulationLaden(angebot, true);
+}
+
+/**
+ * Lädt die Eingaben eines gespeicherten Auftrags/Angebots zurück in die Kalkulation.
+ * bearbeiten = true: Das Angebot wird danach mit „Änderungen speichern“ überschrieben.
+ */
+function inKalkulationLaden(vorgang, bearbeiten = false) {
   const e = vorgang.eingaben;
   const filament = daten.einstellungen.filamente.find(f => f.name === vorgang.filament.name);
   elem('bezeichnung').value = vorgang.bezeichnung || '';
   if (filament) elem('filament').value = filament.id;
   elem('masse').value = formatEingabe(e.masseProStueck);
+  elem('support').value = e.supportProStueck ? formatEingabe(e.supportProStueck) : '';
+  elem('purge').value = e.purgeProStueck ? formatEingabe(e.purgeProStueck) : '';
   elem('druckStunden').value = formatEingabe(e.druckStunden);
   elem('druckMinuten').value = formatEingabe(e.druckMinuten);
   elem('konstruktionStunden').value = formatEingabe(e.konstruktionStunden);
   elem('konstruktionMinuten').value = formatEingabe(e.konstruktionMinuten);
   elem('stueckzahl').value = formatEingabe(e.stueckzahl);
-  elem('rabatt').value = formatEingabe(e.rabatt);
+  const festpreis = e.preisModus === 'festpreis';
+  elem('rabatt').value = festpreis ? '0' : formatEingabe(e.rabatt);
+  elem('festpreis').value = festpreis ? formatEingabe(e.festpreis) : '';
+  setzePreisModus(festpreis ? 'festpreis' : 'rabatt');
   elem('kunde-name').value = vorgang.kunde.name || '';
   elem('kunde-adresse').value = vorgang.kunde.adresse || '';
+  elem('angebot-gueltig').value = bearbeiten ? vorgang.gueltigBis || '' : '';
+
+  bearbeitung = bearbeiten ? { id: vorgang.id } : null;
+  zeigeBearbeitung();
   location.hash = '#/kalkulation';
   aktualisiere();
-  zeigeToast(filament
-    ? `${vorgang.nummer} in die Kalkulation geladen (mit aktuellen Preisen).`
+
+  const hinweis = bearbeiten
+    ? `Angebot ${vorgang.nummer} zum Bearbeiten geladen (Preise nach aktuellen Einstellungen).`
+    : `${vorgang.nummer} in die Kalkulation geladen (mit aktuellen Preisen).`;
+  zeigeToast(filament ? hinweis
     : `${vorgang.nummer} geladen – Filament „${vorgang.filament.name}“ gibt es nicht mehr, bitte neu wählen.`);
 }
 
@@ -213,6 +297,7 @@ function zeigePreisProGramm() {
 /** Berechnet die Kalkulation neu und zeigt das Ergebnis an. */
 function aktualisiere() {
   zeigePreisProGramm();
+  zeigePreisModus();
   setzeText('r-bezeichnung', elem('bezeichnung').value.trim());
   const auftrag = leseAuftrag();
   const auswertung = elem('auswertung');
@@ -231,6 +316,8 @@ function aktualisiere() {
     elem('warnung').hidden = true;
     auswertung.classList.remove('negativ');
     for (const el of auswertung.querySelectorAll('[data-wert]')) el.textContent = '–';
+    setzeText('r-material-gramm', '');
+    for (const el of auswertung.querySelectorAll('[data-material-detail]')) el.hidden = true;
     aktualisiereAktionen(meldung);
     return;
   }
@@ -240,9 +327,20 @@ function aktualisiere() {
 
   const r = berechnePreis(auftrag, daten.einstellungen);
   aktuelleKalkulation = { eingaben: auftrag, ergebnis: r };
+  letzterEndpreis = r.endpreis;
 
   setzeText('r-material', formatEuro(r.materialkosten));
+  setzeText('r-material-gramm', `(${formatZahl(r.materialGesamtGramm)} g)`);
+  setzeText('r-mat-modell', formatEuro(r.materialModell));
+  setzeText('r-mat-support', formatEuro(r.materialSupport));
+  setzeText('r-mat-purge', formatEuro(r.materialPurge));
+  // Aufschlüsselung nur zeigen, wenn Stützen oder Purge eingetragen sind
+  const mitZusatz = r.materialSupport > 0 || r.materialPurge > 0;
+  for (const el of auswertung.querySelectorAll('[data-material-detail]')) el.hidden = !mitZusatz;
   setzeText('r-maschine', formatEuro(r.maschinenkosten));
+  setzeText('r-pauschale', formatEuro(r.maschinenPauschale));
+  setzeText('r-pauschale-text', r.maschinenPauschale > 0
+    ? `(${formatZahl(auftrag.stueckzahl)} × ${formatEuro(daten.einstellungen.maschinenPauschale)})` : '');
   setzeText('r-abnutzung', formatEuro(r.maschinenAbnutzung));
   setzeText('r-wartung', formatEuro(r.maschinenWartung));
   setzeText('r-strom', formatEuro(r.maschinenStrom));
@@ -250,8 +348,17 @@ function aktualisiere() {
   setzeText('r-selbstkosten', formatEuro(r.selbstkosten));
   setzeText('r-aufschlag', formatProzent(daten.einstellungen.gewinnaufschlag));
   setzeText('r-listenpreis', formatEuro(r.listenpreis));
-  setzeText('r-rabatt-prozent', formatProzent(r.rabattProzent));
-  setzeText('r-rabatt', '− ' + formatEuro(r.rabattBetrag));
+  if (r.preisModus === 'festpreis') {
+    // Festpreis: Differenz zum Listenpreis als Preisanpassung anzeigen
+    setzeText('r-rabatt-titel', 'Anpassung auf Festpreis');
+    setzeText('r-rabatt-prozent', r.rabattBetrag >= 0
+      ? `entspricht ${formatProzent(r.rabattProzent)} Rabatt`
+      : `${formatProzent(-r.rabattProzent)} über Listenpreis`);
+  } else {
+    setzeText('r-rabatt-titel', 'Rabatt');
+    setzeText('r-rabatt-prozent', formatProzent(r.rabattProzent));
+  }
+  setzeText('r-rabatt', (r.rabattBetrag >= 0 ? '− ' : '+ ') + formatEuro(Math.abs(r.rabattBetrag)));
   setzeText('r-endpreis', formatEuro(r.endpreis));
   setzeText('r-endpreis-zeile', formatEuro(r.endpreis));
   setzeText('r-stueck', formatEuro(r.preisProStueck));
@@ -293,8 +400,14 @@ function oeffneDialog(art) {
   const angebot = art === 'angebot';
   const dialog = elem('vorgang-dialog');
 
-  setzeText('dialog-titel', angebot ? 'Angebot erstellen' : 'Auftrag auslösen');
-  setzeText('dialog-ok', angebot ? 'PDF erstellen und speichern' : 'Auftrag speichern');
+  const alt = angebot && bearbeitung && daten.angebote.find(a => a.id === bearbeitung.id);
+  setzeText('dialog-titel', alt ? `Angebot ${alt.nummer} ändern` : angebot ? 'Angebot erstellen' : 'Auftrag auslösen');
+  setzeText('dialog-ok', alt ? 'Änderungen speichern und PDF erstellen' : angebot ? 'PDF erstellen und speichern' : 'Auftrag speichern');
+  // Neues Angebot: Gültigkeit aus den Einstellungen; beim Bearbeiten bleibt das gespeicherte Datum
+  if (angebot && (!alt || !elem('angebot-gueltig').value)) {
+    elem('angebot-gueltig').value = datumAlsText(plusTage(new Date(), daten.einstellungen.angebotGueltigTage));
+  }
+  setzeFehler(elem('angebot-gueltig'), '');
   setzeText('kunde-pflicht', angebot ? 'Pflichtfeld' : 'optional');
   for (const el of dialog.querySelectorAll('[data-nur]')) el.hidden = el.dataset.nur !== art;
   elem('dialog-absender-hinweis').hidden = !angebot || !!daten.einstellungen.absender.name.trim();
@@ -303,9 +416,9 @@ function oeffneDialog(art) {
   const vorschau = vorgangAusKalkulation();
   setzeText('dialog-bezeichnung', vorschau.bezeichnung || '3D-Druck');
   setzeText('dialog-betrag', formatEuro(angebot ? angebotsSummen(vorschau).gesamt : vorschau.ergebnis.endpreis));
-  const tage = daten.einstellungen.angebotGueltigTage;
-  setzeText('dialog-gueltig', `Das Angebot ist ${tage} Tage gültig, also bis zum ` +
-    `${formatDatum(datumAlsText(plusTage(new Date(), tage)))}. Das PDF wird heruntergeladen und unter „Angebote“ gespeichert.`);
+  setzeText('dialog-gueltig', alt
+    ? `Die Nummer ${alt.nummer} bleibt erhalten. Das PDF wird neu erstellt und heruntergeladen.`
+    : 'Das PDF wird heruntergeladen und unter „Angebote“ gespeichert.');
 
   dialog.showModal();
   elem('kunde-name').focus();
@@ -318,7 +431,12 @@ function dialogBestaetigen(event) {
     elem('kunde-name').focus();
     return;
   }
-  if (dialogArt === 'angebot') angebotErstellen();
+  if (dialogArt === 'angebot' && !elem('angebot-gueltig').value) {
+    setzeFehler(elem('angebot-gueltig'), 'Bitte ein Datum angeben.');
+    return;
+  }
+  if (dialogArt === 'angebot' && bearbeitung) angebotAktualisieren();
+  else if (dialogArt === 'angebot') angebotErstellen();
   else auftragAusloesen();
   elem('vorgang-dialog').close();
 }
@@ -326,7 +444,7 @@ function dialogBestaetigen(event) {
 function auftragAusloesen() {
   const jetzt = new Date();
   const auftrag = vorgangAusKalkulation(jetzt);
-  auftrag.nummer = naechsteNummer('AU', daten.auftraege, jetzt.getFullYear());
+  auftrag.nummer = vergibNummer(daten, 'AU', daten.auftraege, jetzt.getFullYear());
   auftrag.status = 'offen';
   auftrag.liefertermin = elem('auftrag-termin').value;
   auftrag.notiz = elem('auftrag-notiz').value.trim();
@@ -338,15 +456,36 @@ function auftragAusloesen() {
 function angebotErstellen() {
   const jetzt = new Date();
   const angebot = vorgangAusKalkulation(jetzt);
-  angebot.nummer = naechsteNummer('AN', daten.angebote, jetzt.getFullYear());
+  angebot.nummer = vergibNummer(daten, 'AN', daten.angebote, jetzt.getFullYear());
+  angebot.version = 1;
   angebot.status = 'offen';
-  angebot.gueltigBis = datumAlsText(plusTage(jetzt, daten.einstellungen.angebotGueltigTage));
+  angebot.gueltigBis = elem('angebot-gueltig').value;
   angebot.summen = angebotsSummen(angebot);
   angebot.absender = { ...daten.einstellungen.absender }; // so bleibt das PDF später identisch
   daten.angebote.unshift(angebot);
   speichereDaten();
   pdfHerunterladen(angebot);
   zeigeToast(`Angebot ${angebot.nummer} erstellt und gespeichert.`, { href: `#/angebote/${angebot.id}`, text: 'Anzeigen' });
+}
+
+/** Speichert die Änderungen am Angebot in Bearbeitung (gleiche Nummer, neues PDF). */
+function angebotAktualisieren() {
+  const index = daten.angebote.findIndex(a => a.id === bearbeitung.id);
+  if (index < 0) {
+    bearbeitungBeenden();
+    zeigeToast('Das Angebot gibt es nicht mehr – es wurde nichts gespeichert.');
+    return;
+  }
+  const angebot = ueberarbeiteAngebot(daten.angebote[index], vorgangAusKalkulation(), {
+    gueltigBis: elem('angebot-gueltig').value,
+    absender: daten.einstellungen.absender
+  });
+  daten.angebote[index] = angebot;
+  speichereDaten();
+  pdfHerunterladen(angebot);
+  bearbeitungBeenden();
+  location.hash = `#/angebote/${angebot.id}`;
+  zeigeToast(`Angebot ${angebot.nummer} als Version ${angebot.version} gespeichert.`);
 }
 
 /* ---------------------------------------------------------------------
@@ -399,7 +538,9 @@ function vorgangKarte(v, { betrag, statusBadge, details, aktionen }) {
   const unterzeile = [v.kunde.name || 'ohne Kunde', `${formatZahl(e.stueckzahl)} Stk.`, v.filament.name].join(' · ');
   return h('details', { class: 'vorgang karte', 'data-id': v.id },
     h('summary', { class: 'vorgang-kopf' },
-      h('span', { class: 'v-nummer' }, v.nummer, h('small', { text: formatDatum(v.erstelltAm) })),
+      h('span', { class: 'v-nummer' }, v.nummer,
+        (v.version || 1) > 1 ? h('span', { class: 'v-version', text: `V${v.version}` }) : null,
+        h('small', { text: formatDatum(v.geaendertAm || v.erstelltAm) })),
       h('span', { class: 'v-titel' }, v.bezeichnung || '3D-Druck', h('small', { text: unterzeile })),
       statusBadge,
       h('span', { class: 'v-betrag', text: formatEuro(betrag) })
@@ -422,10 +563,14 @@ function vorgangAngaben(v, extra = []) {
       ...extra,
       ['Filament', `${v.filament.name} (${formatEuroKlein(v.filament.preisProGramm)}/g)`],
       ['Masse pro Stück', `${formatZahl(e.masseProStueck)} g`],
+      e.supportProStueck ? ['Stützstrukturen pro Stück', `${formatZahl(e.supportProStueck)} g`] : null,
+      e.purgeProStueck ? ['Purge pro Stück', `${formatZahl(e.purgeProStueck)} g`] : null,
       ['Druckzeit pro Stück', formatDauer(e.druckStunden, e.druckMinuten)],
       ['Konstruktionszeit', formatDauer(e.konstruktionStunden, e.konstruktionMinuten)],
       ['Stückzahl', formatZahl(e.stueckzahl)],
-      ['Rabatt', formatProzent(e.rabatt)]
+      e.preisModus === 'festpreis'
+        ? ['Fester Endpreis', formatEuro(e.festpreis)]
+        : ['Rabatt', formatProzent(e.rabatt)]
     ], 'posten kompakt')
   );
 }
@@ -441,7 +586,8 @@ function vorgangKosten(v) {
       ['Konstruktionskosten', formatEuro(r.konstruktionskosten)],
       ['Selbstkosten', formatEuro(r.selbstkosten), 'summe'],
       [`Listenpreis (+ ${formatProzent(v.gewinnaufschlag)})`, formatEuro(r.listenpreis)],
-      [`Rabatt (${formatProzent(r.rabattProzent)})`, '− ' + formatEuro(r.rabattBetrag)],
+      [v.eingaben.preisModus === 'festpreis' ? 'Anpassung auf Festpreis' : `Rabatt (${formatProzent(r.rabattProzent)})`,
+        (r.rabattBetrag >= 0 ? '− ' : '+ ') + formatEuro(Math.abs(r.rabattBetrag))],
       ['Endpreis', formatEuro(r.endpreis), 'summe'],
       ['Gewinn', `${formatEuro(r.gewinn)} (${formatProzent(r.gewinnProzent)})`, r.gewinn < 0 ? 'negativ-text' : '']
     ], 'posten kompakt')
@@ -534,9 +680,10 @@ function angebotAnnehmen(angebot) {
   const jetzt = new Date();
   const auftrag = JSON.parse(JSON.stringify(angebot));
   delete auftrag.summen; delete auftrag.gueltigBis; delete auftrag.absender; delete auftrag.auftragNummer;
+  delete auftrag.version; delete auftrag.geaendertAm;
   auftrag.id = 'v' + jetzt.getTime().toString(36) + Math.random().toString(36).slice(2, 6);
   auftrag.erstelltAm = jetzt.toISOString();
-  auftrag.nummer = naechsteNummer('AU', daten.auftraege, jetzt.getFullYear());
+  auftrag.nummer = vergibNummer(daten, 'AU', daten.auftraege, jetzt.getFullYear());
   auftrag.status = 'offen';
   auftrag.angebotNummer = angebot.nummer;
   auftrag.liefertermin = '';
@@ -571,6 +718,7 @@ function renderAngebote() {
     const statusBadge = badge(abgelaufen ? 'Abgelaufen' : statusText(ANGEBOT_STATUS, a.status),
       'status-' + (abgelaufen ? 'abgelaufen' : a.status));
     const extra = [
+      a.geaendertAm ? ['Zuletzt geändert', formatDatum(a.geaendertAm)] : null,
       ['Gültig bis', formatDatum(a.gueltigBis)],
       a.auftragNummer ? ['Auftrag', a.auftragNummer] : null,
       ['Angebotsbetrag', formatEuro(angebotBetrag(a))]
@@ -582,6 +730,7 @@ function renderAngebote() {
       aktionen: [
         h('button', { type: 'button', class: 'knopf knopf-haupt', text: 'PDF öffnen', onclick: () => pdfOeffnen(a) }),
         h('button', { type: 'button', class: 'knopf knopf-zweit', text: 'PDF herunterladen', onclick: () => pdfHerunterladen(a) }),
+        h('button', { type: 'button', class: 'knopf knopf-zweit', text: 'Bearbeiten', onclick: () => angebotBearbeiten(a) }),
         a.status !== 'angenommen'
           ? h('button', { type: 'button', class: 'knopf knopf-zweit', text: 'Als Auftrag übernehmen', onclick: () => angebotAnnehmen(a) })
           : null,
@@ -596,6 +745,7 @@ function renderAngebote() {
           if (!confirm(`Angebot ${a.nummer} wirklich löschen?`)) return;
           daten.angebote = daten.angebote.filter(x => x !== a);
           speichereDaten();
+          zeigeBearbeitung(); // falls genau dieses Angebot gerade bearbeitet wurde
           renderAngebote();
         } })
       ]
@@ -615,8 +765,26 @@ function fuelleEinstellungsFelder() {
   for (const feld of document.querySelectorAll('[data-absender]')) {
     feld.value = daten.einstellungen.absender[feld.dataset.absender] || '';
   }
+  for (const radio of document.querySelectorAll('input[name="maschinenModus"]')) {
+    radio.checked = radio.value === daten.einstellungen.maschinenModus;
+  }
   einstellungenGueltig = true;
+  zeigeMaschinenModus();
   zeigeMaschinenstundensatz();
+}
+
+/** Blendet je nach Modus (pauschal/detailliert) die passenden Felder und Zeilen ein. */
+function zeigeMaschinenModus() {
+  const modus = daten.einstellungen.maschinenModus;
+  for (const el of document.querySelectorAll('[data-modus]')) el.hidden = el.dataset.modus !== modus;
+}
+
+function onMaschinenModusGeaendert(event) {
+  daten.einstellungen.maschinenModus = event.target.value;
+  speichereDaten();
+  zeigeMaschinenModus();
+  zeigeMaschinenstundensatz();
+  aktualisiere();
 }
 
 function onEinstellungGeaendert() {
@@ -642,11 +810,15 @@ function onAbsenderGeaendert(event) {
 }
 
 function zeigeMaschinenstundensatz() {
-  const s = berechneMaschinenstundensatz(daten.einstellungen);
+  const e = daten.einstellungen;
+  const s = berechneMaschinenstundensatz(e);
+  const pauschal = e.maschinenModus === 'pauschal';
+  setzeText('ms-pauschale', formatEuro(e.maschinenPauschale));
   setzeText('ms-abnutzung', formatEuroKlein(s.abnutzung) + '/h');
   setzeText('ms-wartung', formatEuroKlein(s.wartung) + '/h');
   setzeText('ms-strom', formatEuroKlein(s.strom) + '/h');
-  setzeText('ms-gesamt', formatEuroKlein(s.gesamt) + '/h');
+  // Im Pauschal-Modus wird pro Stunde nur noch der Strom berechnet
+  setzeText('ms-gesamt', formatEuroKlein(pauschal ? s.strom : s.gesamt) + '/h');
 }
 
 function neueFilamentId() {
@@ -992,6 +1164,11 @@ function starteApp() {
   elem('dialog-abbrechen').addEventListener('click', () => elem('vorgang-dialog').close());
   elem('dialog-zu-einstellungen').addEventListener('click', () => elem('vorgang-dialog').close());
   elem('kunde-name').addEventListener('input', e => setzeFehler(e.target, ''));
+  elem('angebot-gueltig').addEventListener('input', e => setzeFehler(e.target, ''));
+  elem('bearbeiten-abbrechen').addEventListener('click', leereAuftrag);
+  for (const radio of document.querySelectorAll('input[name="preisModus"]')) {
+    radio.addEventListener('change', onPreisModusGeaendert);
+  }
 
   // Listen
   elem('filter-auftraege').addEventListener('change', renderAuftraege);
@@ -999,6 +1176,9 @@ function starteApp() {
   // Einstellungen
   for (const key of Object.keys(EINSTELLUNG_REGELN)) elem(key).addEventListener('input', onEinstellungGeaendert);
   for (const feld of document.querySelectorAll('[data-absender]')) feld.addEventListener('input', onAbsenderGeaendert);
+  for (const radio of document.querySelectorAll('input[name="maschinenModus"]')) {
+    radio.addEventListener('change', onMaschinenModusGeaendert);
+  }
   elem('filament-hinzufuegen').addEventListener('click', filamentHinzufuegen);
   elem('zuruecksetzen').addEventListener('click', aufStandardZuruecksetzen);
 

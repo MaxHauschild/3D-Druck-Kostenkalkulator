@@ -21,6 +21,10 @@ function standardEinstellungen() {
       { id: 'tpu',  name: 'TPU',  spulengewicht: 500,  spulenpreis: 20 }
     ],
     stundensatzKonstruktion: 25,   // €/h
+    // Maschinenkosten: 'detailliert' = Abnutzung + Wartung + Strom pro Stunde,
+    //                  'pauschal'    = fester Betrag pro Druck + Strom pro Stunde
+    maschinenModus: 'detailliert',
+    maschinenPauschale: 2,         // € pro Druck (Stück), nur im Modus 'pauschal'
     anschaffungspreis: 600,        // €
     lebensdauerStunden: 3000,      // h
     wartungProStunde: 0.10,        // €/h
@@ -33,9 +37,13 @@ function standardEinstellungen() {
   };
 }
 
-/** Leerer Datenbestand: Einstellungen + gespeicherte Aufträge und Angebote. */
+/**
+ * Leerer Datenbestand: Einstellungen + gespeicherte Aufträge und Angebote.
+ * zaehler merkt sich die zuletzt vergebene Nummer je Art und Jahr
+ * (z. B. { 'AN-2026': 3 }), damit Nummern nach dem Löschen nicht erneut vergeben werden.
+ */
 function standardDaten() {
-  return { einstellungen: standardEinstellungen(), auftraege: [], angebote: [] };
+  return { einstellungen: standardEinstellungen(), auftraege: [], angebote: [], zaehler: {} };
 }
 
 /* ---------------------------------------------------------------------
@@ -64,9 +72,13 @@ function berechneMaschinenstundensatz(einstellungen) {
  *
  * auftrag = {
  *   filamentId, masseProStueck,
+ *   supportProStueck, purgeProStueck,         // optional: Stützen, Farbwechsel-Abfall (g)
  *   druckStunden, druckMinuten,               // pro Stück
  *   konstruktionStunden, konstruktionMinuten, // einmal pro Auftrag
- *   stueckzahl, rabatt                        // rabatt in %
+ *   stueckzahl,
+ *   preisModus,                               // 'rabatt' (Standard) oder 'festpreis'
+ *   rabatt,                                   // in %, nur bei preisModus 'rabatt'
+ *   festpreis                                 // fester Endpreis in €, nur bei 'festpreis'
  * }
  */
 function berechnePreis(auftrag, einstellungen) {
@@ -79,16 +91,48 @@ function berechnePreis(auftrag, einstellungen) {
   const konstruktionStunden = auftrag.konstruktionStunden + auftrag.konstruktionMinuten / 60;
   const maschinenStunden = druckzeitStunden * stueckzahl;
 
+  // Material: Modell + optional Stützstrukturen + Purge (Farbwechsel-Abfall), jeweils pro Stück.
+  // Fehlende Werte (z. B. in älteren gespeicherten Aufträgen) zählen als 0.
+  const supportProStueck = auftrag.supportProStueck || 0;
+  const purgeProStueck = auftrag.purgeProStueck || 0;
+  const materialProStueck = auftrag.masseProStueck + supportProStueck + purgeProStueck;
+
   // Selbstkosten
-  const materialkosten = auftrag.masseProStueck * stueckzahl * proGramm;
-  const maschinenkosten = maschinenStunden * satz.gesamt;
+  const materialModell = auftrag.masseProStueck * stueckzahl * proGramm;
+  const materialSupport = supportProStueck * stueckzahl * proGramm;
+  const materialPurge = purgeProStueck * stueckzahl * proGramm;
+  const materialkosten = materialProStueck * stueckzahl * proGramm;
+
+  // Maschinenkosten: Strom wird immer nach Druckzeit berechnet.
+  // Detailliert: zusätzlich Abnutzung + Wartung pro Stunde.
+  // Pauschal: zusätzlich ein fester Betrag pro gedrucktem Stück (nur wenn gedruckt wird).
+  const pauschal = einstellungen.maschinenModus === 'pauschal';
+  const wirdGedruckt = druckzeitStunden > 0 || materialProStueck > 0;
+  const maschinenAbnutzung = pauschal ? 0 : maschinenStunden * satz.abnutzung;
+  const maschinenWartung = pauschal ? 0 : maschinenStunden * satz.wartung;
+  const maschinenPauschale = pauschal && wirdGedruckt ? einstellungen.maschinenPauschale * stueckzahl : 0;
+  const maschinenStrom = maschinenStunden * satz.strom;
+  const maschinenkosten = maschinenAbnutzung + maschinenWartung + maschinenPauschale + maschinenStrom;
   const konstruktionskosten = konstruktionStunden * einstellungen.stundensatzKonstruktion;
   const selbstkosten = materialkosten + maschinenkosten + konstruktionskosten;
 
   // Preis und Gewinn
   const listenpreis = selbstkosten * (1 + einstellungen.gewinnaufschlag / 100);
-  const rabattBetrag = listenpreis * (auftrag.rabatt / 100);
-  const endpreis = listenpreis - rabattBetrag;
+
+  // Preisanpassung: Rabatt in % oder fester Endpreis.
+  // Beim Festpreis ist rabattBetrag die Differenz zum Listenpreis
+  // (negativ, wenn der Festpreis über dem Listenpreis liegt).
+  const festpreisModus = auftrag.preisModus === 'festpreis';
+  let rabattBetrag, endpreis, rabattProzent;
+  if (festpreisModus) {
+    endpreis = auftrag.festpreis;
+    rabattBetrag = listenpreis - endpreis;
+    rabattProzent = listenpreis > 0 ? rabattBetrag / listenpreis * 100 : 0;
+  } else {
+    rabattBetrag = listenpreis * (auftrag.rabatt / 100);
+    endpreis = listenpreis - rabattBetrag;
+    rabattProzent = auftrag.rabatt;
+  }
   const gewinn = endpreis - selbstkosten;
   const gewinnProzent = endpreis > 0 ? gewinn / endpreis * 100 : 0;
   const preisProStueck = endpreis / stueckzahl;
@@ -96,18 +140,26 @@ function berechnePreis(auftrag, einstellungen) {
   return {
     filament,
     preisProGramm: proGramm,
-    maschinenStundensatz: satz.gesamt,
+    maschinenModus: pauschal ? 'pauschal' : 'detailliert',
+    maschinenStundensatz: pauschal ? satz.strom : satz.gesamt,
     druckzeitStunden,
     konstruktionStunden,
+    materialProStueck,
+    materialGesamtGramm: materialProStueck * stueckzahl,
     materialkosten,
+    materialModell,
+    materialSupport,
+    materialPurge,
     maschinenkosten,
-    maschinenAbnutzung: maschinenStunden * satz.abnutzung,
-    maschinenWartung: maschinenStunden * satz.wartung,
-    maschinenStrom: maschinenStunden * satz.strom,
+    maschinenAbnutzung,
+    maschinenWartung,
+    maschinenPauschale,
+    maschinenStrom,
     konstruktionskosten,
     selbstkosten,
     listenpreis,
-    rabattProzent: auftrag.rabatt,
+    preisModus: festpreisModus ? 'festpreis' : 'rabatt',
+    rabattProzent,
     rabattBetrag,
     endpreis,
     gewinn,
@@ -159,17 +211,21 @@ function pruefeWert(text, regel) {
 /* Prüfregeln der Auftragsfelder (Schlüssel = id im HTML) */
 const AUFTRAG_REGELN = {
   masse:               { min: 0 },
-  druckStunden:        { min: 0 },
+  support:             { min: 0 },
+  purge:               { min: 0 },
+  druckStunden:       { min: 0 },
   druckMinuten:        { min: 0, max: 59 },
   konstruktionStunden: { min: 0 },
   konstruktionMinuten: { min: 0, max: 59 },
   stueckzahl:          { min: 1, ganzzahl: true, leer: 1 },
-  rabatt:              { min: 0, max: 100 }
+  rabatt:              { min: 0, max: 100 },
+  festpreis:           { minExklusiv: 0 }
 };
 
 /* Prüfregeln der Zahlen-Einstellungen (Schlüssel = Feld in einstellungen und id im HTML) */
 const EINSTELLUNG_REGELN = {
   stundensatzKonstruktion: { min: 0 },
+  maschinenPauschale:      { min: 0 },
   anschaffungspreis:       { min: 0 },
   lebensdauerStunden:      { minExklusiv: 0 },
   wartungProStunde:        { min: 0 },
@@ -256,16 +312,39 @@ const ANGEBOT_STATUS = [
 
 /**
  * Nächste fortlaufende Nummer im Jahr, z. B. „AU-2026-004“.
- * Zählt ab der höchsten vorhandenen Nummer weiter.
+ * Zählt ab der höchsten vorhandenen Nummer weiter – mindestens aber ab
+ * „bisher“ (zuletzt vergebene Nummer laut Zähler).
  */
-function naechsteNummer(praefix, liste, jahr) {
+function naechsteNummer(praefix, liste, jahr, bisher = 0) {
   const muster = new RegExp(`^${praefix}-${jahr}-(\\d+)$`);
-  let hoechste = 0;
+  let hoechste = bisher;
   for (const eintrag of liste) {
     const m = muster.exec(eintrag.nummer || '');
     if (m) hoechste = Math.max(hoechste, Number(m[1]));
   }
   return `${praefix}-${jahr}-${String(hoechste + 1).padStart(3, '0')}`;
+}
+
+/**
+ * Vergibt die nächste Nummer und merkt sie sich im Zähler von daten.
+ * So wird eine Nummer nie zweimal vergeben, auch wenn Einträge gelöscht werden.
+ */
+function vergibNummer(daten, praefix, liste, jahr) {
+  const schluessel = `${praefix}-${jahr}`;
+  daten.zaehler = daten.zaehler || {};
+  const nummer = naechsteNummer(praefix, liste, jahr, daten.zaehler[schluessel] || 0);
+  daten.zaehler[schluessel] = Number(nummer.split('-').pop());
+  return nummer;
+}
+
+/** Macht aus beliebigem Text einen sicheren Teil eines Dateinamens („Kamera GmbH“ → „Kamera-GmbH“). */
+function dateinameTeil(text, maxLaenge = 40) {
+  return String(text || '')
+    .replace(/[\\/:*?"<>|.,;'`´„“”‚‘’()[\]{}#%&$!@+=~^]/g, ' ') // im Dateisystem unpraktische Zeichen
+    .trim()
+    .replace(/\s+/g, '-')
+    .slice(0, maxLaenge)
+    .replace(/-+$/, '');
 }
 
 /**
@@ -319,9 +398,13 @@ function angebotsSummen(vorgang) {
   const positionen = [];
   if (druckAnteil > 0 || konstruktionAnteil === 0) {
     const einzelpreis = runde2(druckAnteil / n);
+    const support = e.supportProStueck || 0;
+    const purge = e.purgeProStueck || 0;
+    const zusatz = [support > 0 ? 'Stützstrukturen' : '', purge > 0 ? 'Farbwechsel' : ''].filter(Boolean).join(' und ');
     positionen.push({
       text: vorgang.bezeichnung || '3D-Druck',
-      details: `3D-Druck in ${vorgang.filament.name}, ${formatZahl(e.masseProStueck)} g und ` +
+      details: `3D-Druck in ${vorgang.filament.name}, ` +
+        `${formatZahl(e.masseProStueck + support + purge)} g Material${zusatz ? ` (inkl. ${zusatz})` : ''} und ` +
         `${formatDauer(e.druckStunden, e.druckMinuten)} Druckzeit je Stück`,
       menge: n,
       einheit: 'Stk.',
@@ -342,9 +425,42 @@ function angebotsSummen(vorgang) {
   }
 
   const zwischensumme = runde2(positionen.reduce((s, p) => s + p.gesamt, 0));
+
+  // Festpreis: der Gesamtbetrag ist fest, die Differenz wird als Nachlass
+  // (oder Zuschlag, falls der Festpreis höher ist) ausgewiesen.
+  if (e.preisModus === 'festpreis') {
+    const gesamt = runde2(e.festpreis);
+    const rabatt = runde2(zwischensumme - gesamt);
+    return { positionen, zwischensumme, rabattProzent: null, rabatt,
+      rabattText: rabatt >= 0 ? 'Nachlass' : 'Zuschlag', gesamt };
+  }
+
   const rabattProzent = e.rabatt;
   const rabatt = runde2(zwischensumme * rabattProzent / 100);
-  return { positionen, zwischensumme, rabattProzent, rabatt, gesamt: runde2(zwischensumme - rabatt) };
+  return { positionen, zwischensumme, rabattProzent, rabatt,
+    rabattText: `Rabatt (${formatProzent(rabattProzent)})`, gesamt: runde2(zwischensumme - rabatt) };
+}
+
+/**
+ * Übernimmt die Änderungen an einem bestehenden Angebot.
+ * Nummer, Erstellungsdatum, Status und Verknüpfung zum Auftrag bleiben erhalten.
+ * neu: frisch berechneter Vorgang (erstelleVorgang) mit den geänderten Eingaben.
+ */
+function ueberarbeiteAngebot(alt, neu, { gueltigBis, absender, jetzt = new Date() }) {
+  const angebot = {
+    ...neu,
+    id: alt.id,
+    nummer: alt.nummer,
+    erstelltAm: alt.erstelltAm,
+    geaendertAm: jetzt.toISOString(),
+    version: (alt.version || 1) + 1,   // jede Bearbeitung ergibt eine neue Version
+    status: alt.status,
+    gueltigBis,
+    absender: { ...absender }
+  };
+  if (alt.auftragNummer) angebot.auftragNummer = alt.auftragNummer;
+  angebot.summen = angebotsSummen(angebot);
+  return angebot;
 }
 
 /* ---------------------------------------------------------------------
@@ -361,7 +477,8 @@ function erzeugeDateiInhalt(daten, zeitpunkt = new Date()) {
     gespeichertAm: zeitpunkt.toISOString(),
     einstellungen: daten.einstellungen,
     auftraege: daten.auftraege,
-    angebote: daten.angebote
+    angebote: daten.angebote,
+    zaehler: daten.zaehler || {}
   }, null, 2) + '\n';
 }
 
@@ -384,6 +501,13 @@ function pruefeEinstellungen(quelle) {
       throw new Error(`Ungültiger Wert für „${key}“ in der Datei.`);
     }
     ergebnis[key] = quelle[key];
+  }
+
+  if (quelle.maschinenModus !== undefined) {
+    if (!['detailliert', 'pauschal'].includes(quelle.maschinenModus)) {
+      throw new Error('Ungültiger Wert für „maschinenModus“ in der Datei.');
+    }
+    ergebnis.maschinenModus = quelle.maschinenModus;
   }
 
   if (quelle.absender && typeof quelle.absender === 'object') {
@@ -447,6 +571,18 @@ function leseDateiInhalt(text) {
   return {
     einstellungen: pruefeEinstellungen(daten.einstellungen),
     auftraege: pruefeVorgaenge(daten.auftraege, 'auftraege'),
-    angebote: pruefeVorgaenge(daten.angebote, 'angebote')
+    angebote: pruefeVorgaenge(daten.angebote, 'angebote'),
+    zaehler: pruefeZaehler(daten.zaehler)
   };
+}
+
+/** Zähler: nur Einträge wie „AN-2026“: 3 übernehmen, alles andere ignorieren. */
+function pruefeZaehler(quelle) {
+  const zaehler = {};
+  if (quelle && typeof quelle === 'object') {
+    for (const [schluessel, wert] of Object.entries(quelle)) {
+      if (/^[A-Z]+-\d{4}$/.test(schluessel) && Number.isInteger(wert) && wert >= 0) zaehler[schluessel] = wert;
+    }
+  }
+  return zaehler;
 }

@@ -35,6 +35,14 @@
       try { fn(); return false; } catch (e) { return true; }
     }
 
+    function festpreis(eingaben, preis) {
+      return Object.assign({}, eingaben, { preisModus: 'festpreis', festpreis: preis });
+    }
+
+    function pauschalEinstellungen() {
+      return Object.assign(standardEinstellungen(), { maschinenModus: 'pauschal' });
+    }
+
     function auftrag(werte) {
       return Object.assign({
         filamentId: 'pla', masseProStueck: 0,
@@ -77,6 +85,50 @@
           materialkosten: 3.00, maschinenkosten: 1.41, konstruktionskosten: 0.00,
           selbstkosten: 4.41, endpreis: 5.73, gewinn: 1.32, preisProStueck: 1.91
         }
+      },
+      {
+        titel: 'Test 5 – Wie Test 1, plus 10 g Stützstrukturen und 5 g Purge',
+        auftrag: Object.assign({}, test1, { supportProStueck: 10, purgeProStueck: 5 }),
+        erwartet: {
+          materialModell: 1.00, materialSupport: 0.20, materialPurge: 0.10,
+          materialkosten: 1.30, maschinenkosten: 1.41, konstruktionskosten: 25.00,
+          selbstkosten: 27.71, listenpreis: 36.02, endpreis: 36.02, gewinn: 8.31
+        }
+      },
+      {
+        titel: 'Test 6 – Stützen und Purge zählen pro Stück (10 Stk.)',
+        auftrag: auftrag({ masseProStueck: 20, supportProStueck: 4, purgeProStueck: 6, druckStunden: 1, stueckzahl: 10 }),
+        erwartet: {
+          // (20 + 4 + 6) g × 10 Stk. × 0,02 €/g = 6,00 €
+          materialModell: 4.00, materialSupport: 0.80, materialPurge: 1.20, materialkosten: 6.00,
+          maschinenkosten: 3.53, selbstkosten: 9.53
+        }
+      },
+      {
+        titel: 'Test 7 – Pauschal: wie Test 1, 2,00 € pro Druck + Strom',
+        einstellungen: pauschalEinstellungen(),
+        auftrag: test1,
+        erwartet: {
+          // 2,00 € + 4 h × 0,0525 €/h Strom = 2,21 €
+          maschinenPauschale: 2.00, maschinenStrom: 0.21, maschinenAbnutzung: 0, maschinenWartung: 0,
+          maschinenkosten: 2.21, selbstkosten: 28.21, listenpreis: 36.67, endpreis: 36.67, gewinn: 8.46
+        }
+      },
+      {
+        titel: 'Test 8 – Pauschal: wie Test 2, Pauschale zählt pro Stück',
+        einstellungen: pauschalEinstellungen(),
+        auftrag: auftrag({ masseProStueck: 50, druckStunden: 4, konstruktionStunden: 1, stueckzahl: 10, rabatt: 10 }),
+        erwartet: {
+          // 10 × 2,00 € + 40 h × 0,0525 €/h = 22,10 €
+          maschinenPauschale: 20.00, maschinenStrom: 2.10, maschinenkosten: 22.10,
+          selbstkosten: 57.10, listenpreis: 74.23, rabattBetrag: 7.42, endpreis: 66.81, gewinn: 9.71, preisProStueck: 6.68
+        }
+      },
+      {
+        titel: 'Test 9 – Pauschal: ohne Druck (nur Konstruktion) keine Pauschale',
+        einstellungen: pauschalEinstellungen(),
+        auftrag: auftrag({ konstruktionStunden: 1 }),
+        erwartet: { maschinenPauschale: 0, maschinenkosten: 0, selbstkosten: 25.00 }
       }
     ];
 
@@ -124,6 +176,12 @@
         leseDateiInhalt('{"einstellungen":{"filamente":[{"id":"a","name":"PLA","spulengewicht":0,"spulenpreis":20}]}}')), true],
       ['Datei: negativer Strompreis wird abgelehnt', () => wirftFehler(() =>
         leseDateiInhalt('{"einstellungen":{"strompreisProKWh":-1}}')), true],
+      ['Datei: Maschinenmodus „pauschal“ wird gelesen', () =>
+        leseDateiInhalt('{"einstellungen":{"maschinenModus":"pauschal","maschinenPauschale":2.5}}').einstellungen.maschinenPauschale, 2.5],
+      ['Datei: unbekannter Maschinenmodus wird abgelehnt', () => wirftFehler(() =>
+        leseDateiInhalt('{"einstellungen":{"maschinenModus":"irgendwas"}}')), true],
+      ['Datei: ältere Datei ohne Modus → detailliert', () =>
+        leseDateiInhalt('{"einstellungen":{}}').einstellungen.maschinenModus, 'detailliert'],
       ['Datei: kaputtes JSON wird abgelehnt', () => wirftFehler(() => leseDateiInhalt('{kaputt')), true],
       ['Datei: fremde JSON-Datei wird abgelehnt', () => wirftFehler(() => leseDateiInhalt('{"name":"x"}')), true],
       ['Datei: unvollständiger Auftrag wird abgelehnt', () => wirftFehler(() =>
@@ -165,9 +223,97 @@
         return s.positionen[0].einzelpreis === 3.13 && s.positionen[0].gesamt === 31.3 &&
           s.zwischensumme === 63.8 && s.rabatt === 6.38 && s.gesamt === 57.42;
       }, true],
+      ['Älterer Auftrag ohne Stützen/Purge-Felder rechnet wie bisher', () =>
+        runde2(berechnePreis(test1, standardEinstellungen()).materialkosten), 1],
+      ['Angebot: Materialangabe enthält Stützen und Purge', () => angebotsSummen(erstelleVorgang({
+        eingaben: Object.assign({}, test1, { supportProStueck: 10, purgeProStueck: 5 }),
+        einstellungen: standardEinstellungen() })).positionen[0].details,
+        '3D-Druck in PLA, 65 g Material (inkl. Stützstrukturen und Farbwechsel) und 4 h Druckzeit je Stück'],
+      ['Angebot: ohne Stützen/Purge kein Zusatz', () => angebotsSummen(erstelleVorgang({
+        eingaben: test1, einstellungen: standardEinstellungen() })).positionen[0].details,
+        '3D-Druck in PLA, 50 g Material und 4 h Druckzeit je Stück'],
       ['Angebot ohne Konstruktion hat nur eine Position', () => angebotsSummen(erstelleVorgang({
         eingaben: auftrag({ filamentId: 'tpu', masseProStueck: 25, druckStunden: 1, druckMinuten: 20, stueckzahl: 3 }),
         einstellungen: standardEinstellungen() })).positionen.length, 1],
+      // Festpreis
+      ['Festpreis 30 € (Test 1): Endpreis 30,00 €', () => runde2(berechnePreis(festpreis(test1, 30), standardEinstellungen()).endpreis), 30],
+      ['Festpreis 30 €: Anpassung 5,63 € gegenüber Listenpreis', () => runde2(berechnePreis(festpreis(test1, 30), standardEinstellungen()).rabattBetrag), 5.63],
+      ['Festpreis 30 €: Gewinn 2,59 €', () => runde2(berechnePreis(festpreis(test1, 30), standardEinstellungen()).gewinn), 2.59],
+      ['Festpreis 30 €: entspricht 15,8 % Rabatt', () => Math.round(berechnePreis(festpreis(test1, 30), standardEinstellungen()).rabattProzent * 10) / 10, 15.8],
+      ['Festpreis 25 € liegt unter Selbstkosten → Warnung', () => berechnePreis(festpreis(test1, 25), standardEinstellungen()).unterSelbstkosten, true],
+      ['Festpreis 40 € über Listenpreis: Anpassung −4,37 €', () => runde2(berechnePreis(festpreis(test1, 40), standardEinstellungen()).rabattBetrag), -4.37],
+      ['Festpreis: Rabatt-% wird ignoriert', () => runde2(berechnePreis(Object.assign(festpreis(test1, 30), { rabatt: 50 }), standardEinstellungen()).endpreis), 30],
+      ['Festpreis 0 € wird abgelehnt', () => pruefeWert('0', AUFTRAG_REGELN.festpreis).fehler !== '', true],
+      ['Angebot mit Festpreis 30 €: Nachlass 5,63 €, Gesamt 30,00 €', () => {
+        const s = angebotsSummen(erstelleVorgang({ eingaben: festpreis(test1, 30), einstellungen: standardEinstellungen() }));
+        return s.zwischensumme === 35.63 && s.rabatt === 5.63 && s.rabattText === 'Nachlass' && s.gesamt === 30;
+      }, true],
+      ['Angebot mit Festpreis 40 €: Zuschlag 4,37 €', () => {
+        const s = angebotsSummen(erstelleVorgang({ eingaben: festpreis(test1, 40), einstellungen: standardEinstellungen() }));
+        return s.rabatt === -4.37 && s.rabattText === 'Zuschlag' && s.gesamt === 40;
+      }, true],
+      ['Angebot mit Rabatt: Text „Rabatt (10 %)“', () => angebotsSummen(testAngebot()).rabattText, 'Rabatt (10 %)'],
+      // Angebot bearbeiten
+      ['Bearbeiten: Nummer, Erstelldatum und Status bleiben', () => {
+        const alt = Object.assign(testAngebot(), { status: 'abgelehnt', auftragNummer: 'AU-2026-005' });
+        const neu = erstelleVorgang({ eingaben: festpreis(test1, 30), einstellungen: standardEinstellungen(), kunde: { name: 'Neu GmbH' } });
+        const a = ueberarbeiteAngebot(alt, neu, { gueltigBis: '2027-01-15', absender: testAbsender, jetzt: new Date(2026, 11, 5) });
+        return a.id === alt.id && a.nummer === 'AN-2026-001' && a.erstelltAm === alt.erstelltAm && a.status === 'abgelehnt' &&
+          a.auftragNummer === 'AU-2026-005' && a.kunde.name === 'Neu GmbH' && a.gueltigBis === '2027-01-15' &&
+          a.summen.gesamt === 30 && a.geaendertAm === new Date(2026, 11, 5).toISOString();
+      }, true],
+      ['Bearbeiten: PDF zeigt Änderungsdatum und Nachlass', () => {
+        const neu = erstelleVorgang({ eingaben: festpreis(test1, 30), einstellungen: standardEinstellungen(), kunde: { name: 'Neu GmbH' } });
+        const a = ueberarbeiteAngebot(testAngebot(), neu, { gueltigBis: '2027-01-15', absender: testAbsender, jetzt: new Date(2026, 11, 5) });
+        const t = pdfAlsText(erzeugeAngebotPdf(a, a.absender));
+        return t.includes('(05.12.2026)') && t.includes('(Nachlass)') && t.includes('(30,00\xA0\x80)');
+      }, true],
+      // Nummernvergabe, Versionen und Dateinamen
+      ['Nummer wird nach dem Löschen nicht erneut vergeben', () => {
+        const d = standardDaten();
+        d.angebote.push({ nummer: vergibNummer(d, 'AN', d.angebote, 2026) });   // AN-2026-001
+        d.angebote = [];                                                       // gelöscht
+        return vergibNummer(d, 'AN', d.angebote, 2026);
+      }, 'AN-2026-002'],
+      ['Zähler: Aufträge und Angebote zählen getrennt', () => {
+        const d = standardDaten();
+        vergibNummer(d, 'AN', [], 2026); vergibNummer(d, 'AN', [], 2026);
+        return vergibNummer(d, 'AU', [], 2026);
+      }, 'AU-2026-001'],
+      ['Zähler: vorhandene höhere Nummer hat Vorrang', () => {
+        const d = standardDaten();
+        return vergibNummer(d, 'AN', [{ nummer: 'AN-2026-007' }], 2026);
+      }, 'AN-2026-008'],
+      ['Datei: Zähler wird gespeichert und geladen', () => {
+        const d = standardDaten();
+        d.zaehler = { 'AN-2026': 12, 'AU-2026': 4 };
+        const z = leseDateiInhalt(erzeugeDateiInhalt(d)).zaehler;
+        return z['AN-2026'] === 12 && z['AU-2026'] === 4;
+      }, true],
+      ['Datei: ungültige Zählerwerte werden ignoriert', () =>
+        JSON.stringify(leseDateiInhalt('{"einstellungen":{},"zaehler":{"AN-2026":-1,"x":3,"AU-2026":2.5,"AN-2027":1}}').zaehler), '{"AN-2027":1}'],
+      ['Dateiname: Nummer, Kunde und Bezeichnung', () => angebotDateiname(testAngebot()),
+        'Angebot_AN-2026-001_Kamera-GmbH_Halterung-Kamera.pdf'],
+      ['Dateiname: ab Version 2 mit „V2“', () => angebotDateiname(Object.assign(testAngebot(), { version: 2 })),
+        'Angebot_AN-2026-001_V2_Kamera-GmbH_Halterung-Kamera.pdf'],
+      ['Dateiname: ohne Kunde und Bezeichnung', () =>
+        angebotDateiname(Object.assign(testAngebot(), { kunde: { name: '' }, bezeichnung: '' })), 'Angebot_AN-2026-001.pdf'],
+      ['Dateiname: Sonderzeichen werden ersetzt', () => dateinameTeil('Foto/Müller & Söhne: "Halter" (v2)'),
+        'Foto-Müller-Söhne-Halter-v2'],
+      ['Bearbeiten erhöht die Version: 1 → 2 → 3', () => {
+        const opt = { gueltigBis: '2027-01-15', absender: testAbsender };
+        const v1 = Object.assign(testAngebot(), { version: 1 });
+        const v2 = ueberarbeiteAngebot(v1, erstelleVorgang({ eingaben: test1, einstellungen: standardEinstellungen() }), opt);
+        const v3 = ueberarbeiteAngebot(v2, erstelleVorgang({ eingaben: test1, einstellungen: standardEinstellungen() }), opt);
+        return [v2.version, v3.version, v3.nummer].join();
+      }, '2,3,AN-2026-001'],
+      ['Älteres Angebot ohne Version → nach Bearbeitung Version 2', () =>
+        ueberarbeiteAngebot(testAngebot(), erstelleVorgang({ eingaben: test1, einstellungen: standardEinstellungen() }),
+          { gueltigBis: '2027-01-15', absender: testAbsender }).version, 2],
+      ['PDF: Version 2 steht im Dokument', () => {
+        const t = pdfAlsText(erzeugeAngebotPdf(Object.assign(testAngebot(), { version: 2 }), testAbsender));
+        return t.includes('(Version)') && t.includes('/Title (Angebot AN-2026-001 \\(Version 2\\))');
+      }, true],
       // PDF
       ['PDF: Textbreite „0“ in 10 pt = 5,56 pt', () => runde2(pdfTextBreite('0', 10)), 5.56],
       ['PDF: Umlaute und € werden kodiert', () => pdfKodiere('Grüße 5 €') === 'Gr\xFC\xDFe 5 \x80', true],
@@ -216,7 +362,7 @@
     const testEinstellungen = standardEinstellungen();
     for (const fall of faelle) {
       const tbody = neueTabelle(fall.titel);
-      const ergebnis = berechnePreis(fall.auftrag, testEinstellungen);
+      const ergebnis = berechnePreis(fall.auftrag, fall.einstellungen || testEinstellungen);
       for (const [schluessel, soll] of Object.entries(fall.erwartet)) {
         const ist = ergebnis[schluessel];
         if (typeof soll === 'boolean') {

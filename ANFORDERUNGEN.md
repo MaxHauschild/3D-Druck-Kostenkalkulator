@@ -45,16 +45,21 @@ Eine kleine Web-Anwendung, die für einen 3D-Druck-Auftrag automatisch die **Sel
 | Bezeichnung | Text | – | optional, z. B. „Halterung Kamera“ |
 | Filament | Dropdown | – | aus 3.1 |
 | Masse pro Stück | g | pro Stück | Wert aus dem Slicer |
+| Stützstrukturen | g | pro Stück | optional, leer = 0 |
+| Purge / Farbwechsel-Abfall | g | pro Stück | optional, leer = 0 |
 | Druckzeit pro Stück | Stunden + Minuten (zwei Felder) | pro Stück | Wert aus dem Slicer |
 | Konstruktionszeit | Stunden + Minuten (zwei Felder) | **einmal pro Auftrag** | 0, wenn das Modell vom Kunden kommt |
 | Stückzahl | ganze Zahl ≥ 1 | – | Standard: 1 |
 | Rabatt | % (0–100) | auf den Listenpreis | Standard: 0 |
+| Fester Endpreis | € (> 0) | pro Auftrag | Alternative zum Rabatt (Umschalter „% / Festpreis“) |
 
 ### 3.3 Einstellungen (aufklappbarer Bereich)
 
 | Einstellung | Standardwert |
 |-------------|--------------|
 | Stundensatz Konstruktion | 25,00 €/h |
+| Maschinenkosten-Modus | detailliert (Alternative: pauschal) |
+| Maschinenpauschale (nur Modus pauschal) | 2,00 € pro Druck (Stück) |
 | Anschaffungspreis Drucker | 600,00 € |
 | Erwartete Lebensdauer Drucker | 3000 h |
 | Wartungskosten | 0,10 €/h |
@@ -98,14 +103,18 @@ maschinenStundensatz = abnutzungProStunde + wartungProStunde + stromProStunde
 druckzeitStunden     = stunden + minuten / 60          (pro Stück)
 konstruktionStunden  = stunden + minuten / 60          (pro Auftrag)
 
-materialkosten       = masseProStueck * stueckzahl * preisProGramm
+materialProStueck    = masseProStueck + supportProStueck + purgeProStueck   (g)
+materialkosten       = materialProStueck * stueckzahl * preisProGramm
 maschinenkosten      = druckzeitStunden * stueckzahl * maschinenStundensatz
+                       (Modus pauschal: pauschale * stueckzahl + druckzeitStunden * stueckzahl * stromProStunde;
+                        keine Pauschale, wenn weder Druckzeit noch Material > 0)
 konstruktionskosten  = konstruktionStunden * stundensatzKonstruktion
 
 selbstkosten         = materialkosten + maschinenkosten + konstruktionskosten
 listenpreis          = selbstkosten * (1 + gewinnaufschlag / 100)
 rabattBetrag         = listenpreis * (rabatt / 100)
 endpreis             = listenpreis - rabattBetrag
+                       (Festpreis: endpreis = festpreis; rabattBetrag = listenpreis - festpreis)
 gewinn               = endpreis - selbstkosten
 gewinnProzent        = endpreis > 0 ? gewinn / endpreis * 100 : 0
 preisProStueck       = endpreis / stueckzahl

@@ -38,6 +38,11 @@
   <section class="seite" data-seite="kalkulation" aria-labelledby="titel-kalkulation">
     <h1 id="titel-kalkulation" class="seiten-titel">Kalkulation</h1>
 
+    <div id="bearbeiten-banner" class="banner banner-info" hidden>
+      <span>Sie bearbeiten <strong id="bearbeiten-nummer"></strong>. Ändern Sie die Werte und klicken Sie unten auf „Änderungen speichern“.</span>
+      <button type="button" id="bearbeiten-abbrechen" class="knopf knopf-leise">Bearbeitung abbrechen</button>
+    </div>
+
     <div class="layout">
       <!-- Eingaben -->
       <section class="karte" aria-labelledby="titel-auftrag">
@@ -70,6 +75,19 @@
             <small class="fehler" aria-live="polite"></small>
           </div>
 
+          <div class="feld-paar">
+            <div class="feld">
+              <label for="support">Stützstrukturen <span class="optional">g pro Stück</span></label>
+              <div class="eingabe"><input type="text" inputmode="decimal" id="support" placeholder="optional"><span class="einheit">g</span></div>
+              <small class="fehler" aria-live="polite"></small>
+            </div>
+            <div class="feld">
+              <label for="purge">Purge / Farbwechsel <span class="optional">g pro Stück</span></label>
+              <div class="eingabe"><input type="text" inputmode="decimal" id="purge" placeholder="optional"><span class="einheit">g</span></div>
+              <small class="fehler" aria-live="polite"></small>
+            </div>
+          </div>
+
           <div class="feld">
             <label for="druckStunden">Druckzeit pro Stück</label>
             <div class="eingabe-zeile">
@@ -95,8 +113,15 @@
               <small class="fehler" aria-live="polite"></small>
             </div>
             <div class="feld">
-              <label for="rabatt">Rabatt</label>
-              <div class="eingabe"><input type="text" inputmode="decimal" id="rabatt" value="0" placeholder="0"><span class="einheit">%</span></div>
+              <div class="label-zeile">
+                <label for="rabatt" id="preis-label">Rabatt</label>
+                <div class="segment" role="radiogroup" aria-label="Preisanpassung">
+                  <label><input type="radio" name="preisModus" value="rabatt" checked><span>%</span></label>
+                  <label><input type="radio" name="preisModus" value="festpreis"><span>Festpreis</span></label>
+                </div>
+              </div>
+              <div class="eingabe" data-preis="rabatt"><input type="text" inputmode="decimal" id="rabatt" value="0" placeholder="0"><span class="einheit">%</span></div>
+              <div class="eingabe" data-preis="festpreis" hidden><input type="text" inputmode="decimal" id="festpreis" placeholder="Gesamtpreis" aria-label="Fester Endpreis"><span class="einheit">€</span></div>
               <small class="fehler" aria-live="polite"></small>
             </div>
           </div>
@@ -122,10 +147,14 @@
 
         <h3>Selbstkosten</h3>
         <dl class="posten">
-          <div><dt>Materialkosten</dt><dd id="r-material" data-wert>–</dd></div>
+          <div><dt>Materialkosten <span class="klein" id="r-material-gramm"></span></dt><dd id="r-material" data-wert>–</dd></div>
+          <div class="unterposten" data-material-detail><dt>Modell</dt><dd id="r-mat-modell" data-wert>–</dd></div>
+          <div class="unterposten" data-material-detail><dt>Stützstrukturen</dt><dd id="r-mat-support" data-wert>–</dd></div>
+          <div class="unterposten" data-material-detail><dt>Purge / Farbwechsel</dt><dd id="r-mat-purge" data-wert>–</dd></div>
           <div><dt>Maschinenkosten</dt><dd id="r-maschine" data-wert>–</dd></div>
-          <div class="unterposten"><dt>Abnutzung</dt><dd id="r-abnutzung" data-wert>–</dd></div>
-          <div class="unterposten"><dt>Wartung</dt><dd id="r-wartung" data-wert>–</dd></div>
+          <div class="unterposten" data-modus="pauschal"><dt>Pauschale <span id="r-pauschale-text"></span></dt><dd id="r-pauschale" data-wert>–</dd></div>
+          <div class="unterposten" data-modus="detailliert"><dt>Abnutzung</dt><dd id="r-abnutzung" data-wert>–</dd></div>
+          <div class="unterposten" data-modus="detailliert"><dt>Wartung</dt><dd id="r-wartung" data-wert>–</dd></div>
           <div class="unterposten"><dt>Strom</dt><dd id="r-strom" data-wert>–</dd></div>
           <div><dt>Konstruktionskosten</dt><dd id="r-konstruktion" data-wert>–</dd></div>
           <div class="summe"><dt>Selbstkosten gesamt</dt><dd id="r-selbstkosten" data-wert>–</dd></div>
@@ -134,7 +163,7 @@
         <h3>Preis und Gewinn</h3>
         <dl class="posten">
           <div><dt>Listenpreis <span class="klein">(+ <span id="r-aufschlag">30 %</span> Aufschlag)</span></dt><dd id="r-listenpreis" data-wert>–</dd></div>
-          <div><dt>Rabatt <span class="klein">(<span id="r-rabatt-prozent">0 %</span>)</span></dt><dd id="r-rabatt" data-wert>–</dd></div>
+          <div><dt><span id="r-rabatt-titel">Rabatt</span> <span class="klein">(<span id="r-rabatt-prozent">0 %</span>)</span></dt><dd id="r-rabatt" data-wert>–</dd></div>
           <div class="summe"><dt>Endpreis</dt><dd id="r-endpreis-zeile" data-wert>–</dd></div>
           <div class="gewinn-zeile"><dt>Gewinn <span class="klein">(<span id="r-gewinn-prozent">0 %</span> vom Endpreis)</span></dt><dd id="r-gewinn" data-wert>–</dd></div>
         </dl>
@@ -196,18 +225,37 @@
       </section>
 
       <section class="karte" aria-labelledby="titel-drucker">
-        <h2 id="titel-drucker">Drucker</h2>
-        <div class="feld">
+        <h2 id="titel-drucker">Drucker und Maschinenkosten</h2>
+
+        <fieldset class="modus-wahl">
+          <legend>Maschinenkosten berechnen</legend>
+          <label class="modus-option">
+            <input type="radio" name="maschinenModus" value="pauschal">
+            <span><strong>Pauschal</strong><small>Fester Betrag pro Druck + Strom nach Druckzeit</small></span>
+          </label>
+          <label class="modus-option">
+            <input type="radio" name="maschinenModus" value="detailliert">
+            <span><strong>Detailliert</strong><small>Abnutzung + Wartung + Strom, jeweils pro Stunde</small></span>
+          </label>
+        </fieldset>
+
+        <div class="feld" data-modus="pauschal">
+          <label for="maschinenPauschale">Pauschale pro Druck <span class="optional">je gedrucktem Stück</span></label>
+          <div class="eingabe"><input type="text" inputmode="decimal" id="maschinenPauschale"><span class="einheit">€</span></div>
+          <small class="fehler"></small>
+        </div>
+
+        <div class="feld" data-modus="detailliert">
           <label for="anschaffungspreis">Anschaffungspreis</label>
           <div class="eingabe"><input type="text" inputmode="decimal" id="anschaffungspreis"><span class="einheit">€</span></div>
           <small class="fehler"></small>
         </div>
-        <div class="feld">
+        <div class="feld" data-modus="detailliert">
           <label for="lebensdauerStunden">Erwartete Lebensdauer</label>
           <div class="eingabe"><input type="text" inputmode="decimal" id="lebensdauerStunden"><span class="einheit">h</span></div>
           <small class="fehler"></small>
         </div>
-        <div class="feld">
+        <div class="feld" data-modus="detailliert">
           <label for="wartungProStunde">Wartungskosten</label>
           <div class="eingabe"><input type="text" inputmode="decimal" id="wartungProStunde"><span class="einheit">€/h</span></div>
           <small class="fehler"></small>
@@ -224,12 +272,13 @@
         </div>
 
         <div class="maschinensatz">
-          <h4>Maschinenstundensatz</h4>
+          <h4>Maschinenkosten</h4>
           <dl class="posten">
-            <div class="unterposten"><dt>Abnutzung</dt><dd id="ms-abnutzung">–</dd></div>
-            <div class="unterposten"><dt>Wartung</dt><dd id="ms-wartung">–</dd></div>
+            <div class="unterposten" data-modus="pauschal"><dt>Pauschale pro Druck</dt><dd id="ms-pauschale">–</dd></div>
+            <div class="unterposten" data-modus="detailliert"><dt>Abnutzung</dt><dd id="ms-abnutzung">–</dd></div>
+            <div class="unterposten" data-modus="detailliert"><dt>Wartung</dt><dd id="ms-wartung">–</dd></div>
             <div class="unterposten"><dt>Strom</dt><dd id="ms-strom">–</dd></div>
-            <div class="summe"><dt>Gesamt</dt><dd id="ms-gesamt">–</dd></div>
+            <div class="summe"><dt>Stundensatz</dt><dd id="ms-gesamt">–</dd></div>
           </dl>
         </div>
       </section>
@@ -328,6 +377,11 @@
         Tipp: Hinterlegen Sie Ihren Namen und Ihre Adresse unter
         <a href="#/einstellungen" id="dialog-zu-einstellungen">Einstellungen → Angebote</a>, damit sie auf dem PDF erscheinen.
       </p>
+      <div class="feld" data-nur="angebot">
+        <label for="angebot-gueltig">Gültig bis</label>
+        <input type="date" id="angebot-gueltig">
+        <small class="fehler"></small>
+      </div>
       <p class="nebenwert umbruch" data-nur="angebot" id="dialog-gueltig"></p>
 
       <div class="dialog-knoepfe">
