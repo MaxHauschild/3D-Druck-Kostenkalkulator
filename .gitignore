@@ -1,1 +1,4 @@
 .DS_Store
+
+# Persönliche Daten (Einstellungen, Kunden, Aufträge, Angebote) – nur lokal
+preisrechner-daten.json
