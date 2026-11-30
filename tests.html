@@ -315,6 +315,10 @@
         return t.includes('(Version)') && t.includes('/Title (Angebot AN-2026-001 \\(Version 2\\))');
       }, true],
       // PDF
+      ['PDF: Absendername steht nicht im Dokument (nur Adresse und Kontakt)', () => {
+        const t = pdfAlsText(erzeugeAngebotPdf(testAngebot(), testAbsender));
+        return t.split('(Muster 3D-Druck)').length - 1;
+      }, 0],
       ['PDF: Textbreite „0“ in 10 pt = 5,56 pt', () => runde2(pdfTextBreite('0', 10)), 5.56],
       ['PDF: Umlaute und € werden kodiert', () => pdfKodiere('Grüße 5 €') === 'Gr\xFC\xDFe 5 \x80', true],
       ['PDF: beginnt mit %PDF und endet mit %%EOF', () => {

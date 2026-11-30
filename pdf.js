@@ -167,19 +167,11 @@ function erzeugeAngebotPdf(angebot, absender) {
   const summen = angebot.summen || angebotsSummen(angebot);
   const adresszeilen = t => String(t || '').split('\n').map(z => z.trim()).filter(Boolean);
 
-  // Absender oben rechts
+  // Adresse und Kontakt des Absenders oben rechts (ohne Namen).
   let y = 62;
-  if (absender.name) { s.text(R, y, absender.name, { groesse: 14, fett: true, ausrichtung: 'rechts' }); y += 16; }
   for (const z of [...adresszeilen(absender.adresse), ...adresszeilen(absender.kontakt)]) {
     s.text(R, y, z, { groesse: 9, grau: 0.35, ausrichtung: 'rechts' });
     y += 12;
-  }
-
-  // Absenderzeile über der Empfängeradresse (Fensterumschlag)
-  const kurz = [absender.name, ...adresszeilen(absender.adresse)].filter(Boolean).join(' · ');
-  if (kurz) {
-    s.text(L, 150, kurz, { groesse: 7, grau: 0.45 });
-    s.linie(L, 153, L + Math.min(pdfTextBreite(kurz, 7), 240), 153, { dicke: 0.3, grau: 0.6 });
   }
 
   // Empfänger
@@ -201,7 +193,6 @@ function erzeugeAngebotPdf(angebot, absender) {
 
   // Titel und Einleitung
   s.text(L, 262, 'Angebot', { groesse: 20, fett: true });
-  s.text(L, 290, 'Vielen Dank für Ihre Anfrage. Gerne bieten wir Ihnen folgende Leistungen an:', { groesse: 10 });
 
   // Tabelle
   const sp = { pos: L, text: L + 28, menge: 370, einzel: 452, gesamt: R };
@@ -249,16 +240,6 @@ function erzeugeAngebotPdf(angebot, absender) {
     for (const z of pdfUmbrechen(absender.fusszeile, R - L, 9)) { s.text(L, y, z, { groesse: 9 }); y += 12; }
     y += 10;
   }
-  s.text(L, y, `Dieses Angebot ist gültig bis zum ${formatDatum(angebot.gueltigBis)}. ` +
-    'Wir freuen uns auf Ihren Auftrag.', { groesse: 10 });
-  y += 28;
-  s.text(L, y, 'Mit freundlichen Grüßen', { groesse: 10 });
-  if (absender.name) s.text(L, y + 16, absender.name, { groesse: 10 });
-
-  // Fußzeile unten
-  const fuss = [absender.name, ...adresszeilen(absender.kontakt)].filter(Boolean).join(' · ');
-  s.linie(L, 800, R, 800, { dicke: 0.4, grau: 0.75 });
-  s.text(PDF_BREITE / 2, 813, fuss, { groesse: 8, grau: 0.45, ausrichtung: 'mitte' });
 
   return pdfErzeugen(s, `Angebot ${angebotNummerMitVersion(angebot)}`);
 }
