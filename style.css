@@ -457,8 +457,30 @@ p.nebenwert.umbruch { white-space: normal; margin: -.4rem 0 1rem; }
 .vorgang-spalten { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin-bottom: 1rem; }
 .vorgang-aktionen { padding-top: .9rem; border-top: 1px solid var(--linie); }
 .abstand { flex: 1; }
-.status-wahl { display: flex; align-items: center; gap: .4rem; }
-.status-wahl select { width: auto; padding: .35rem .5rem; }
+/* Status-Leiste oben in der Detailansicht: ein Klick ändert den Status */
+.status-leiste {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .35rem;
+  margin-bottom: 1.1rem;
+  padding-bottom: .9rem;
+  border-bottom: 1px solid var(--linie);
+}
+.status-leiste-titel { font-size: .8rem; text-transform: uppercase; letter-spacing: .05em; color: var(--text-leise); margin-right: .4rem; }
+.status-knopf {
+  font: inherit;
+  font-size: .85rem;
+  padding: .35rem .85rem;
+  border: 1px solid var(--rand);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--text-leise);
+  cursor: pointer;
+  transition: background .15s, border-color .15s;
+}
+.status-knopf:hover { border-color: #b9c4d0; color: var(--text); }
+.status-knopf.aktiv { font-weight: 600; border-color: currentColor; cursor: default; }
 
 .badge {
   display: inline-block;
@@ -472,8 +494,7 @@ p.nebenwert.umbruch { white-space: normal; margin: -.4rem 0 1rem; }
 }
 .status-offen        { background: var(--akzent-hell); color: var(--akzent); }
 .status-inDruck      { background: var(--gelb-hell); color: var(--gelb); }
-.status-fertig       { background: var(--gruen-hell); color: var(--gruen); }
-.status-abgeschlossen{ background: var(--linie); color: var(--text-leise); }
+.status-abgeschlossen{ background: var(--gruen-hell); color: var(--gruen); }
 .status-angenommen   { background: var(--gruen-hell); color: var(--gruen); }
 .status-abgelehnt    { background: var(--rot-hell); color: var(--rot); }
 .status-abgelaufen   { background: var(--linie); color: var(--text-leise); }

@@ -25,7 +25,7 @@ Die App besteht nur aus HTML, CSS und JavaScript. Es gibt keinen Server, keine I
 - Sprechende Dateinamen, z. B. `Angebot_AN-2026-003_V2_Kamera-GmbH_Halterung-Kamera.pdf`
 
 **Aufträge**
-- Liste aller Aufträge mit Status (Offen, In Druck, Fertig, Abgeschlossen), Liefertermin und Notiz
+- Liste aller Aufträge mit Status (Offen, In Druck, Abgeschlossen), Liefertermin und Notiz
 - Kennzahlen: offenes Auftragsvolumen, Auftragswert gesamt, kalkulierter Gewinn
 - Jeder Auftrag lässt sich wieder in die Kalkulation laden
 

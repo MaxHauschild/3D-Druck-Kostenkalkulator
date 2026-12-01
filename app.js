@@ -652,7 +652,7 @@ function aktualisiereZaehler() {
 }
 
 /** Gemeinsamer Aufbau eines Listeneintrags (aufklappbar). */
-function vorgangKarte(v, { betrag, statusBadge, details, aktionen }) {
+function vorgangKarte(v, { betrag, statusBadge, statusLeiste, details, aktionen }) {
   const p = v.positionen;
   const filamente = [...new Set(p.map(x => x.filament.name))].join(', ');
   const menge = p.length === 1
@@ -669,6 +669,7 @@ function vorgangKarte(v, { betrag, statusBadge, details, aktionen }) {
       h('span', { class: 'v-betrag', text: formatEuro(betrag) })
     ),
     h('div', { class: 'vorgang-inhalt' },
+      statusLeiste,   // Status direkt oben ändern, ohne nach unten scrollen zu müssen
       h('div', { class: 'vorgang-spalten' }, details),
       h('div', { class: 'knopf-reihe vorgang-aktionen' }, aktionen)
     )
@@ -727,12 +728,31 @@ function vorgangKosten(v) {
   );
 }
 
-function statusAuswahl(liste, v, beiAenderung) {
-  const select = h('select', { 'aria-label': 'Status' },
-    liste.map(s => h('option', { value: s.wert, text: s.text })));
-  select.value = v.status;
-  select.addEventListener('change', () => { v.status = select.value; speichereDaten(); beiAenderung(); });
-  return h('label', { class: 'status-wahl' }, h('span', { class: 'nebenwert', text: 'Status' }), select);
+/** Knopfleiste zum Ändern des Status mit einem Klick (oben in der Detailansicht). */
+function statusLeiste(liste, v, beiAenderung) {
+  const knoepfe = liste.map(s => h('button', {
+    type: 'button',
+    class: 'status-knopf',
+    'data-status': s.wert,
+    text: s.text,
+    onclick: () => {
+      if (v.status === s.wert) return;
+      v.status = s.wert;
+      speichereDaten();
+      markiere();
+      beiAenderung();
+    }
+  }));
+  const markiere = () => {
+    for (const k of knoepfe) {
+      const aktiv = k.dataset.status === v.status;
+      k.className = 'status-knopf' + (aktiv ? ' aktiv status-' + v.status : '');
+      k.setAttribute('aria-pressed', String(aktiv));
+    }
+  };
+  markiere();
+  return h('div', { class: 'status-leiste', role: 'group', 'aria-label': 'Status ändern' },
+    h('span', { class: 'status-leiste-titel', text: 'Status' }), knoepfe);
 }
 
 function leererZustand(text, linkText) {
@@ -777,13 +797,17 @@ function renderAuftraege() {
     return vorgangKarte(a, {
       betrag: a.ergebnis.endpreis,
       statusBadge,
+      statusLeiste: statusLeiste(AUFTRAG_STATUS, a, () => {
+        statusBadge.textContent = statusText(AUFTRAG_STATUS, a.status);
+        statusBadge.className = 'badge status-' + a.status;
+        renderAuftraegeKennzahlenNurNeu();
+        if (a.status === 'abgeschlossen' && elem('filter-auftraege').value === 'aktiv') {
+          zeigeToast(`Auftrag ${a.nummer} abgeschlossen und ausgeblendet.`,
+            { href: `#/auftraege/${a.id}`, text: 'Anzeigen' });
+        }
+      }),
       details: [vorgangAngaben(a, extra), vorgangKosten(a)],
       aktionen: [
-        statusAuswahl(AUFTRAG_STATUS, a, () => {
-          statusBadge.textContent = statusText(AUFTRAG_STATUS, a.status);
-          statusBadge.className = 'badge status-' + a.status;
-          renderAuftraegeKennzahlenNurNeu();
-        }),
         h('span', { class: 'abstand' }),
         h('button', { type: 'button', class: 'knopf knopf-zweit', text: 'In Kalkulation laden', onclick: () => inKalkulationLaden(a) }),
         h('button', { type: 'button', class: 'knopf knopf-gefahr', text: 'Löschen', onclick: () => {
@@ -858,6 +882,11 @@ function renderAngebote() {
     return vorgangKarte(a, {
       betrag: angebotBetrag(a),
       statusBadge,
+      statusLeiste: statusLeiste(ANGEBOT_STATUS, a, () => {
+        const abg = istAbgelaufen(a);
+        statusBadge.textContent = abg ? 'Abgelaufen' : statusText(ANGEBOT_STATUS, a.status);
+        statusBadge.className = 'badge status-' + (abg ? 'abgelaufen' : a.status);
+      }),
       details: [vorgangAngaben(a, extra), vorgangKosten(a)],
       aktionen: [
         h('button', { type: 'button', class: 'knopf knopf-haupt', text: 'PDF öffnen', onclick: () => pdfOeffnen(a) }),
@@ -866,11 +895,6 @@ function renderAngebote() {
         a.status !== 'angenommen'
           ? h('button', { type: 'button', class: 'knopf knopf-zweit', text: 'Als Auftrag übernehmen', onclick: () => angebotAnnehmen(a) })
           : null,
-        statusAuswahl(ANGEBOT_STATUS, a, () => {
-          const abg = istAbgelaufen(a);
-          statusBadge.textContent = abg ? 'Abgelaufen' : statusText(ANGEBOT_STATUS, a.status);
-          statusBadge.className = 'badge status-' + (abg ? 'abgelaufen' : a.status);
-        }),
         h('span', { class: 'abstand' }),
         h('button', { type: 'button', class: 'knopf knopf-leise', text: 'In Kalkulation laden', onclick: () => inKalkulationLaden(a) }),
         h('button', { type: 'button', class: 'knopf knopf-gefahr', text: 'Löschen', onclick: () => {

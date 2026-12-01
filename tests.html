@@ -364,6 +364,9 @@
           d.positionen[0].eingaben.masseProStueck, d.preis.preisModus, d.preis.festpreis, d.eingaben === undefined,
           angebotsSummen(d).gesamt].join();
       }, '1,Halter,PLA,50,festpreis,30,true,30'],
+      ['Status „Fertig“ gibt es nicht mehr', () => AUFTRAG_STATUS.map(s => s.text).join(', '), 'Offen, In Druck, Abgeschlossen'],
+      ['Alter Status „fertig“ wird beim Laden zu „abgeschlossen“', () => leseDateiInhalt(JSON.stringify({ einstellungen: {},
+        auftraege: [Object.assign(testAngebot(), { nummer: 'AU-2026-001', status: 'fertig' })] })).auftraege[0].status, 'abgeschlossen'],
       // PDF
       ['PDF: Absendername steht nicht im Dokument (nur Adresse und Kontakt)', () => {
         const t = pdfAlsText(erzeugeAngebotPdf(testAngebot(), testAbsender));

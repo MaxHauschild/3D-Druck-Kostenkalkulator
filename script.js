@@ -344,7 +344,6 @@ function plusTage(d, tage) {
 const AUFTRAG_STATUS = [
   { wert: 'offen',         text: 'Offen' },
   { wert: 'inDruck',       text: 'In Druck' },
-  { wert: 'fertig',        text: 'Fertig' },
   { wert: 'abgeschlossen', text: 'Abgeschlossen' }
 ];
 
@@ -666,7 +665,10 @@ function pruefeVorgaenge(liste, name) {
     const ok = v && typeof v === 'object' && typeof v.id === 'string' && typeof v.nummer === 'string' &&
       v.ergebnis && typeof v.ergebnis.endpreis === 'number' && (neuesFormat || altesFormat);
     if (!ok) throw new Error(`Eintrag ${i + 1} in „${name}“ ist unvollständig.`);
-    return normalisiereVorgang(v);   // ältere Einträge (ein Druckobjekt) ins Bauteil-Format bringen
+    const vorgang = normalisiereVorgang(v);   // ältere Einträge (ein Druckobjekt) ins Bauteil-Format bringen
+    // Den früheren Status „Fertig“ gibt es nicht mehr – fertig heißt jetzt abgeschlossen
+    if (vorgang.status === 'fertig') vorgang.status = 'abgeschlossen';
+    return vorgang;
   });
 }
 
