@@ -311,6 +311,19 @@ p.nebenwert.umbruch { white-space: normal; margin: -.4rem 0 1rem; }
 .knopf-leise:hover { background: var(--linie); }
 .knopf-gefahr { background: #fff; color: var(--rot); border-color: #f1b8b2; }
 .knopf-gefahr:hover { background: var(--rot-hell); }
+/* Für Bildschirmleser und Label-Klicks vorhanden, aber nicht sichtbar (nicht display:none) */
+.unsichtbar {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+label.knopf { margin: 0; font-weight: 500; }
 .knopf-reihe { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 
 .hinweis-box {

@@ -93,6 +93,15 @@ function pruefeInput(input, regel) {
    Speichern / Laden
    --------------------------------------------------------------------- */
 
+/** Gibt es in diesem Browser schon gespeicherte Daten? (Dann werden sie nie ungefragt ersetzt.) */
+function hatLokaleDaten() {
+  try {
+    return !!(localStorage.getItem(SPEICHER_SCHLUESSEL) || localStorage.getItem(ALTER_SCHLUESSEL));
+  } catch (e) {
+    return false;
+  }
+}
+
 function ladeDaten() {
   try {
     const roh = localStorage.getItem(SPEICHER_SCHLUESSEL);
@@ -124,16 +133,97 @@ function speichereDaten() {
   aktualisiereZaehler();
 }
 
-/** Übernimmt einen komplett neuen Datenbestand (z. B. aus einer Datei) und zeichnet alles neu. */
+/**
+ * Übernimmt einen komplett neuen Datenbestand (z. B. aus einer Datei) und zeichnet alles neu.
+ * Die Seite bleibt dabei an ihrer Stelle stehen (kein Sprung nach oben), damit
+ * Rückmeldungen wie „Daten geladen“ sichtbar bleiben.
+ */
 function uebernehmeDaten(neu) {
   daten = neu;
   speichereImBrowser();
   fuelleEinstellungsFelder();
   zeichneFilamentListe();
   zeichneFilamentAuswahl();
+  if (bauteile.length) ladeBauteilInForm();   // Filament des aktiven Bauteils evtl. nicht mehr vorhanden
+  zeigeBearbeitung();                         // bearbeitetes Angebot evtl. nicht mehr vorhanden
   aktualisiere();
   aktualisiereZaehler();
-  zeigeRoute();
+  zeigeRoute({ scrollen: false });
+}
+
+/** Kurzbeschreibung eines Datenbestands für Rückfragen und Meldungen. */
+function datenUmfang(d) {
+  return `${d.einstellungen.filamente.length} Filamente, ${d.auftraege.length} Aufträge, ${d.angebote.length} Angebote`;
+}
+
+/**
+ * Ersetzt die Browser-Daten nach Rückfrage durch `neu` (Import oder Vorlage).
+ * `texte(umfang)` liefert { frage, status, toast }.
+ */
+function ersetzeDatenNachRueckfrage(neu, texte) {
+  const t = texte(datenUmfang(neu));
+  if (!confirm(t.frage)) return;
+  uebernehmeDaten(neu);
+  aenderungenSeitStart = true;
+  planeDateiSpeichern();   // falls eine Datendatei verbunden ist, auch dort übernehmen
+  zeigeDateiStatus(t.status, 'ok', navigationsStatus());
+  zeigeToast(t.toast);
+}
+
+/** Ladefehler gut sichtbar melden (nicht nur in der Statuszeile unten). */
+function meldeLadefehler(status, toast) {
+  zeigeDateiStatus(status, 'fehler', 'Ladefehler');
+  zeigeToast(toast);
+}
+
+/* ---------- Vorlage vom Server (preisrechner-daten.json neben index.html) ---------- */
+
+/* Relativer Pfad: funktioniert, egal ob die App im Hauptverzeichnis oder in einem Unterordner liegt */
+const VORLAGE_URL = 'preisrechner-daten.json';
+
+/** Lädt die Vorlage vom Server und prüft sie wie einen Import. Wirft bei Problemen einen Fehler. */
+async function holeVorlage() {
+  const antwort = await fetch(VORLAGE_URL, { cache: 'no-store' });
+  if (!antwort.ok) throw new Error(`Der Server antwortet mit Status ${antwort.status}.`);
+  return leseDateiInhalt(await antwort.text());
+}
+
+/**
+ * Beim allerersten Start (noch keine Daten im Browser): Vorlage still übernehmen.
+ * Klappt das nicht (z. B. per file:// geöffnet), bleiben die Standardwerte – ohne Meldung.
+ */
+async function ladeVorlageBeimStart() {
+  try {
+    const neu = await holeVorlage();
+    // Inzwischen etwas geändert, eine Datendatei geladen oder Daten gespeichert? Dann nichts überschreiben.
+    if (hatLokaleDaten() || aenderungenSeitStart || dateiHandle) return;
+    uebernehmeDaten(neu);
+    console.info('Startdaten aus', VORLAGE_URL, 'übernommen.');
+  } catch (e) {
+    console.info('Keine Vorlage vom Server – es gelten die Standardwerte.', e.message);
+  }
+}
+
+/** Knopf „Vorlage vom Server laden“: ersetzt die Browser-Daten nach Rückfrage. */
+async function vorlageVomServerLaden() {
+  let neu;
+  try {
+    neu = await holeVorlage();
+  } catch (e) {
+    const hinweis = location.protocol === 'file:'
+      ? 'Das geht nur, wenn die App über den Webserver geöffnet ist.'
+      : e.message;
+    const text = 'Vorlage konnte nicht geladen werden. ' + hinweis;
+    meldeLadefehler(text, text);
+    return;
+  }
+  ersetzeDatenNachRueckfrage(neu, umfang => ({
+    frage: `Vorlage vom Server: ${umfang}.\n\n` +
+      'Alle Daten in diesem Browser (Einstellungen, Filamente, Aufträge und Angebote) werden dadurch ersetzt.\n' +
+      'Tipp: Vorher mit „Daten herunterladen“ sichern.\n\nJetzt ersetzen?',
+    status: `Vorlage vom Server übernommen um ${uhrzeit()} (${umfang}).`,
+    toast: `Vorlage vom Server übernommen: ${umfang}.`
+  }));
 }
 
 /* ---------------------------------------------------------------------
@@ -1109,8 +1199,6 @@ function zeigeDateiStatus(text, art, kurz) {
   elem('datei-neu').hidden = !DATEI_API;
   elem('datei-oeffnen').hidden = !DATEI_API;
   elem('datei-trennen').hidden = !verbunden;
-  elem('datei-export').hidden = DATEI_API;
-  elem('datei-import').hidden = DATEI_API;
 }
 
 function uhrzeit() {
@@ -1219,19 +1307,35 @@ function dateiExportieren() {
 }
 
 async function dateiImportieren(datei) {
+  let neu;
   try {
-    uebernehmeDaten(leseDateiInhalt(await datei.text()));
-    zeigeDateiStatus(`Daten aus „${datei.name}“ geladen um ${uhrzeit()}`, 'ok', 'Nur im Browser');
+    neu = leseDateiInhalt(await datei.text());
   } catch (e) {
-    zeigeDateiStatus('Datei konnte nicht geladen werden: ' + e.message, 'fehler', 'Ladefehler');
+    meldeLadefehler(`„${datei.name}“ konnte nicht geladen werden: ${e.message}`, `Import fehlgeschlagen: ${e.message}`);
+    return;
   }
+  ersetzeDatenNachRueckfrage(neu, umfang => ({
+    frage: `„${datei.name}“ enthält ${umfang}.\n\nAlle Daten in diesem Browser werden dadurch ersetzt. Jetzt importieren?`,
+    status: `Daten aus „${datei.name}“ importiert um ${uhrzeit()} (${umfang}).`,
+    toast: `Import erfolgreich: ${umfang}.`
+  }));
+}
+
+/** Kurztext für die Navigation, passend zum aktuellen Speicherort. */
+function navigationsStatus() {
+  if (dateiHandle && dateiBerechtigt) return 'Gespeichert';
+  return 'Nur im Browser';
 }
 
 /** Beim Start: gemerkte Datei wieder verwenden. */
 async function starteDateiAnbindung() {
   if (!DATEI_API) {
-    zeigeDateiStatus('Dieser Browser kann nicht direkt in eine Datei speichern (nur Chrome/Edge). ' +
-      'Nutzen Sie „Daten herunterladen“ und „Daten laden“.', 'warnung', 'Nur im Browser');
+    // Über http:// (z. B. Raspberry Pi im Heimnetz) erlauben Browser kein direktes Schreiben in Dateien
+    const grund = window.isSecureContext
+      ? 'Dieser Browser kann nicht direkt in eine Datei speichern (nur Chrome/Edge).'
+      : 'Über eine http://-Adresse kann der Browser nicht direkt in eine Datei speichern.';
+    zeigeDateiStatus(`${grund} Die Daten werden in diesem Browser gespeichert. ` +
+      'Sichern Sie sie mit „Daten herunterladen“.', 'warnung', 'Nur im Browser');
     return;
   }
   const handle = await idbHole('datei').catch(() => null);
@@ -1266,7 +1370,8 @@ const SEITEN = {
 };
 
 /** Zeigt die Seite aus der Adresse, z. B. #/auftraege/<id> öffnet einen Auftrag. */
-function zeigeRoute() {
+/** Zeigt die Seite aus dem Hash. `scrollen: false` lässt die Scrollposition unverändert (z. B. nach einem Import). */
+function zeigeRoute({ scrollen = true } = {}) {
   let [seite, ziel] = location.hash.replace(/^#\/?/, '').split('/');
   if (!SEITEN[seite]) seite = 'kalkulation';
 
@@ -1284,6 +1389,7 @@ function zeigeRoute() {
     renderAuftraege();
   }
   if (seite === 'angebote') renderAngebote();
+  if (!scrollen) return;
 
   const zielElement = ziel && (document.querySelector(`[data-seite="${seite}"] [data-id="${CSS.escape(ziel)}"]`) || elem(ziel));
   if (zielElement) {
@@ -1301,6 +1407,7 @@ function zeigeRoute() {
    --------------------------------------------------------------------- */
 
 function starteApp() {
+  const ersterStart = !hatLokaleDaten();   // vor allem anderen prüfen
   daten = ladeDaten();
 
   fuelleEinstellungsFelder();
@@ -1348,7 +1455,8 @@ function starteApp() {
   elem('datei-verbinden').addEventListener('click', dateiWiederVerbinden);
   elem('datei-trennen').addEventListener('click', dateiTrennen);
   elem('datei-export').addEventListener('click', dateiExportieren);
-  elem('datei-import').addEventListener('click', () => elem('datei-import-input').click());
+  // „Datei importieren …“ ist ein <label for="datei-import-input"> – der Browser öffnet den Dialog selbst
+  elem('vorlage-laden').addEventListener('click', vorlageVomServerLaden);
   elem('datei-import-input').addEventListener('change', e => {
     const datei = e.target.files[0];
     if (datei) dateiImportieren(datei);
@@ -1361,6 +1469,8 @@ function starteApp() {
   aktualisiere();
   aktualisiereZaehler();
   zeigeRoute();
+  // Noch keine Daten in diesem Browser → Vorlage vom Server als Startdaten (still, ohne Fehlermeldung)
+  if (ersterStart) ladeVorlageBeimStart();
   starteDateiAnbindung();
 }
 

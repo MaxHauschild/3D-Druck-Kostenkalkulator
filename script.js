@@ -681,7 +681,8 @@ function pruefeVorgaenge(liste, name) {
 function leseDateiInhalt(text) {
   let daten;
   try {
-    daten = JSON.parse(text);
+    // Eine BOM am Dateianfang (von manchen Editoren gespeichert) würde JSON.parse scheitern lassen
+    daten = JSON.parse(String(text).replace(/^\uFEFF/, ''));
   } catch (e) {
     throw new Error('Die Datei enthält kein gültiges JSON.');
   }

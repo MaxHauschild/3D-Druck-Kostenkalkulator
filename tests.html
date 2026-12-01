@@ -196,6 +196,8 @@
         leseDateiInhalt('{"einstellungen":{"maschinenModus":"irgendwas"}}')), true],
       ['Datei: ältere Datei ohne Modus → detailliert', () =>
         leseDateiInhalt('{"einstellungen":{}}').einstellungen.maschinenModus, 'detailliert'],
+      ['Datei: BOM am Dateianfang wird toleriert', () =>
+        leseDateiInhalt('\uFEFF' + erzeugeDateiInhalt(standardDaten())).einstellungen.gewinnaufschlag, 30],
       ['Datei: kaputtes JSON wird abgelehnt', () => wirftFehler(() => leseDateiInhalt('{kaputt')), true],
       ['Datei: fremde JSON-Datei wird abgelehnt', () => wirftFehler(() => leseDateiInhalt('{"name":"x"}')), true],
       ['Datei: unvollständiger Auftrag wird abgelehnt', () => wirftFehler(() =>

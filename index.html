@@ -345,16 +345,18 @@
 
       <section class="karte breit" id="datenspeicherung" aria-labelledby="titel-speicher">
         <h2 id="titel-speicher">Datenspeicherung</h2>
-        <p class="nebenwert umbruch">Einstellungen, Aufträge und Angebote werden in der Datei
-          <code>preisrechner-daten.json</code> im Projektordner gespeichert.</p>
+        <p class="nebenwert umbruch">Einstellungen, Aufträge und Angebote werden in diesem Browser gespeichert –
+          und, wo der Browser es erlaubt, zusätzlich in der Datei <code>preisrechner-daten.json</code>.</p>
         <p id="datei-status" class="datei-status" role="status">Datendatei wird geprüft …</p>
         <div class="knopf-reihe">
           <button type="button" id="datei-neu" class="knopf knopf-zweit" hidden>Neue Datei anlegen …</button>
           <button type="button" id="datei-oeffnen" class="knopf knopf-zweit" hidden>Datei öffnen …</button>
           <button type="button" id="datei-trennen" class="knopf knopf-leise" hidden>Trennen</button>
-          <button type="button" id="datei-export" class="knopf knopf-zweit" hidden>Daten herunterladen</button>
-          <button type="button" id="datei-import" class="knopf knopf-zweit" hidden>Daten laden …</button>
-          <input type="file" id="datei-import-input" accept=".json,application/json" hidden>
+          <button type="button" id="datei-export" class="knopf knopf-zweit">Daten herunterladen</button>
+          <!-- Label statt Knopf + JavaScript-Klick: öffnet den Dateidialog in allen Browsern zuverlässig -->
+          <label for="datei-import-input" id="datei-import" class="knopf knopf-zweit">Datei importieren …</label>
+          <input type="file" id="datei-import-input" class="unsichtbar" accept=".json,application/json">
+          <button type="button" id="vorlage-laden" class="knopf knopf-leise">Vorlage vom Server laden</button>
         </div>
       </section>
     </div>

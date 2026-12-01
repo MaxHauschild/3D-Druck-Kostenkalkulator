@@ -136,9 +136,20 @@ Alle Einstellungen, Filamente, Aufträge und Angebote stehen in **`preisrechner-
 | Browser | Verhalten |
 |---------|-----------|
 | **Chrome / Edge** | Die Datei wird einmal ausgewählt, danach wird jede Änderung automatisch hineingeschrieben. Nach einem Neustart des Browsers fragt die App einmal mit „Zugriff bestätigen“ nach. |
-| **Safari / Firefox** | Direktes Schreiben in Dateien ist dort nicht möglich. Über „Daten herunterladen“ und „Daten laden …“ sicherst du die Datei von Hand. |
+| **Safari / Firefox** und jeder Browser über `http://` | Direktes Schreiben in Dateien ist dort nicht möglich. Über „Daten herunterladen“ und „Datei importieren …“ sicherst bzw. lädst du die Datei von Hand. |
 
 Zusätzlich hält die App eine Kopie im Speicher des Browsers (`localStorage`). So bleibt nichts verloren, auch wenn keine Datei verbunden ist.
+
+### Betrieb auf einem Webserver (z. B. Raspberry Pi mit nginx)
+
+Die App läuft auch auf einem einfachen Webserver. Leg alle Dateien in einen Ordner, den der Server ausliefert. Liegt dort zusätzlich eine `preisrechner-daten.json`, dient sie als **Vorlage**:
+
+- **Erster Start in einem Browser:** Hat der Browser noch keine eigenen Daten, übernimmt die App die Vorlage automatisch als Startdaten. Fehlt die Datei oder ist sie nicht erreichbar, gelten die eingebauten Standardwerte, ohne Fehlermeldung.
+- **Danach:** Jeder Browser arbeitet mit seinen eigenen, im Browser gespeicherten Daten. Die Vorlage überschreibt sie nie von selbst.
+- **„Vorlage vom Server laden“** (Einstellungen → Datenspeicherung) ersetzt die Browser-Daten nach einer Rückfrage durch die Vorlage.
+- Über eine `http://`-Adresse erlauben Browser kein direktes Speichern in Dateien. Die App kann die Vorlage auf dem Server daher **nicht verändern**. Um sie zu aktualisieren, lädst du die Daten mit „Daten herunterladen“ herunter und kopierst die Datei auf den Server.
+
+> **Achtung:** Alles, was in `preisrechner-daten.json` auf dem Server steht, kann jeder herunterladen, der den Server erreicht, also auch Kundennamen und Adressen. Leg dort am besten nur Einstellungen und Filamente ab, oder schütze den Ordner, z. B. mit einem Passwort in nginx.
 
 > **Datenschutz:** `preisrechner-daten.json` steht in der `.gitignore` und wird nicht ins Repository hochgeladen. Kundennamen, Adressen und Preise bleiben auf deinem Rechner.
 
