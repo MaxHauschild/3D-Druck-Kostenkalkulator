@@ -11,7 +11,7 @@ Die App besteht nur aus HTML, CSS und JavaScript. Es gibt keinen Server, keine I
 **Kalkulation**
 - **Mehrere Bauteile** pro Angebot oder Auftrag, jedes mit eigenem Filament, eigener Druckzeit und Stückzahl
 - Materialkosten aus Filament, Masse, **Stützstrukturen** und **Purge/Farbwechsel**, jeweils pro Stück
-- Maschinenkosten wahlweise **pauschal pro Druck + Strom** oder **detailliert** (Abnutzung + Wartung + Strom pro Stunde)
+- Maschinenkosten wahlweise **pauschal pro Druckplatte + Strom** oder **detailliert** (Abnutzung + Wartung + Strom pro Stunde)
 - Konstruktionszeit als einmaliger Posten pro Bauteil
 - Gewinnaufschlag und dazu wahlweise **Rabatt in %** oder ein **fester Endpreis** für die Summe aller Bauteile
 - Die Auswertung aktualisiert sich bei jeder Eingabe und warnt, wenn der Preis unter den Selbstkosten liegt
@@ -98,7 +98,7 @@ Materialkosten      = materialProStück × Stückzahl × preisProGramm
 
 Strom pro Stunde    = Leistung (W) / 1000 × Strompreis (€/kWh)
 Maschinenkosten
-  pauschal:           Pauschale (einmal pro Auftrag) + Druckzeit × Stückzahl × Strom pro Stunde
+  pauschal:           Pauschale × Druckplatten (des ganzen Auftrags) + Druckzeit × Stückzahl × Strom pro Stunde
   detailliert:        Druckzeit × Stückzahl × (Abnutzung + Wartung + Strom pro Stunde)
                       mit Abnutzung = Anschaffungspreis / Lebensdauer in Stunden
 
@@ -120,7 +120,7 @@ Bei mehreren Bauteilen wird jedes Bauteil einzeln so berechnet. Die Kosten werde
 |-------------|------|
 | Filamente | PLA 20 €/kg · PETG 25 €/kg · ABS 25 €/kg · ASA 30 €/kg · TPU 20 €/500 g |
 | Maschinenkosten | detailliert |
-| Pauschale pro Druck | 2,00 € |
+| Pauschale pro Druckplatte | 2,00 € |
 | Drucker | 600 € Anschaffung · 3000 h Lebensdauer · 0,10 €/h Wartung |
 | Strom | 150 W · 0,35 €/kWh |
 | Stundensatz Konstruktion | 25,00 €/h |

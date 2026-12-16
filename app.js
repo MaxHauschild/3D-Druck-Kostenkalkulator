@@ -305,7 +305,14 @@ function lesePreis() {
   setzeFehler(elem(inaktiv), '');
   const { wert, fehler } = pruefeInput(elem(modus), AUFTRAG_REGELN[modus]);
   if (fehler) return null;
-  return { preisModus: modus, rabatt: modus === 'rabatt' ? wert : 0, festpreis: modus === 'festpreis' ? wert : null };
+  // Druckplatten zählen nur bei der Maschinenpauschale (sonst ist das Feld ausgeblendet)
+  let druckplatten = 1;
+  if (daten.einstellungen.maschinenModus === 'pauschal') {
+    const platten = pruefeInput(elem('druckplatten'), AUFTRAG_REGELN.druckplatten);
+    if (platten.fehler) return null;
+    druckplatten = platten.wert;
+  }
+  return { preisModus: modus, rabatt: modus === 'rabatt' ? wert : 0, festpreis: modus === 'festpreis' ? wert : null, druckplatten };
 }
 
 const bauteilName = (b, i) => (b.bezeichnung || '').trim() || `Bauteil ${i + 1}`;
@@ -391,6 +398,7 @@ function leereAuftrag() {
   ladeBauteilInForm();
   elem('rabatt').value = '0';
   elem('festpreis').value = '';
+  elem('druckplatten').value = '1';
   setzePreisModus('rabatt');
   for (const id of ['kunde-name', 'kunde-adresse', 'auftrag-termin', 'auftrag-notiz', 'angebot-gueltig']) elem(id).value = '';
   bearbeitungBeenden();
@@ -453,6 +461,7 @@ function inKalkulationLaden(vorgang, bearbeiten = false) {
   elem('rabatt').value = festpreis ? '0' : formatEingabe(vorgang.preis.rabatt || 0);
   elem('festpreis').value = festpreis ? formatEingabe(vorgang.preis.festpreis) : '';
   setzePreisModus(festpreis ? 'festpreis' : 'rabatt');
+  elem('druckplatten').value = String(vorgang.preis.druckplatten || 1);
   elem('kunde-name').value = vorgang.kunde.name || '';
   elem('kunde-adresse').value = vorgang.kunde.adresse || '';
   elem('angebot-gueltig').value = bearbeiten ? vorgang.gueltigBis || '' : '';
@@ -546,7 +555,8 @@ function aktualisiere() {
   for (const el of auswertung.querySelectorAll('[data-material-detail]')) el.hidden = !mitZusatz;
   setzeText('r-maschine', formatEuro(r.maschinenkosten));
   setzeText('r-pauschale', formatEuro(r.maschinenPauschale));
-  setzeText('r-pauschale-text', r.maschinenPauschale > 0 ? '(einmal pro Auftrag)' : '');
+  setzeText('r-pauschale-text', r.maschinenPauschale > 0
+    ? `(${r.druckplatten} ${r.druckplatten === 1 ? 'Druckplatte' : 'Druckplatten'} × ${formatEuro(daten.einstellungen.maschinenPauschale)})` : '');
   setzeText('r-abnutzung', formatEuro(r.maschinenAbnutzung));
   setzeText('r-wartung', formatEuro(r.maschinenWartung));
   setzeText('r-strom', formatEuro(r.maschinenStrom));
@@ -772,6 +782,7 @@ function vorgangAngaben(v, extra = []) {
       ['Kunde', v.kunde.name || '–'],
       v.kunde.adresse ? ['Adresse', h('span', { class: 'umbruch', text: v.kunde.adresse })] : null,
       ...extra,
+      v.preis.druckplatten > 1 ? ['Druckplatten', String(v.preis.druckplatten)] : null,
       v.preis.preisModus === 'festpreis'
         ? ['Fester Endpreis', formatEuro(v.preis.festpreis)]
         : ['Rabatt', formatProzent(v.preis.rabatt)]

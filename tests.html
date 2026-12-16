@@ -347,6 +347,15 @@
       ['Bauteile pauschal: Pauschale beim ersten gedruckten Bauteil', () => berechneAngebot(
         [bauteil({ konstruktionStunden: 1 }), bauteil({ masseProStueck: 10 }), bauteil({ masseProStueck: 20 })],
         { preisModus: 'rabatt', rabatt: 0 }, pauschalEinstellungen()).teile.map(t => t.maschinenPauschale).join(','), '0,2,0'],
+      ['Druckplatten: 100 Teile auf 5 Platten → Pauschale 5 × 2,00 €', () => runde2(berechneAngebot(
+        [bauteil({ masseProStueck: 5, druckMinuten: 10, stueckzahl: 100 })],
+        { preisModus: 'rabatt', rabatt: 0, druckplatten: 5 }, pauschalEinstellungen()).maschinenPauschale), 10],
+      ['Druckplatten: gelten für alle Bauteile zusammen (2 Platten → 4,00 €)', () => runde2(berechneAngebot(zweiBauteileListe(),
+        { preisModus: 'rabatt', rabatt: 0, druckplatten: 2 }, pauschalEinstellungen()).maschinenPauschale), 4],
+      ['Druckplatten: im detaillierten Modus ohne Einfluss', () => runde2(berechneAngebot(zweiBauteileListe(),
+        { preisModus: 'rabatt', rabatt: 0, druckplatten: 5 }, standardEinstellungen()).maschinenkosten), 2.82],
+      ['Druckplatten werden im Vorgang gespeichert', () => erstelleVorgang({ bauteile: zweiBauteileListe(),
+        preis: { preisModus: 'rabatt', rabatt: 0, druckplatten: 3 }, einstellungen: pauschalEinstellungen() }).preis.druckplatten, 3],
       ['Bauteile: Festpreis gilt für die Summe', () => runde2(berechneAngebot(zweiBauteileListe(),
         { preisModus: 'festpreis', festpreis: 40 }, standardEinstellungen()).endpreis), 40],
       ['Bauteile: jedes Bauteil mit eigenem Filament', () => {

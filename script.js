@@ -24,7 +24,7 @@ function standardEinstellungen() {
     // Maschinenkosten: 'detailliert' = Abnutzung + Wartung + Strom pro Stunde,
     //                  'pauschal'    = fester Betrag pro Druck + Strom pro Stunde
     maschinenModus: 'detailliert',
-    maschinenPauschale: 2,         // € einmal pro Druckauftrag, nur im Modus 'pauschal'
+    maschinenPauschale: 2,         // € pro Druckplatte, nur im Modus 'pauschal'
     anschaffungspreis: 600,        // €
     lebensdauerStunden: 3000,      // h
     wartungProStunde: 0.10,        // €/h
@@ -193,18 +193,21 @@ const SUMMEN_FELDER = [
  * Berechnet ein Angebot bzw. einen Auftrag mit mehreren Bauteilen.
  * Jedes Bauteil wird wie mit berechnePreis() einzeln kalkuliert (ohne Rabatt),
  * die Kosten werden addiert. Rabatt oder Festpreis gelten für die Summe.
- * Die Maschinenpauschale zählt nur einmal pro Auftrag: Sie wird dem ersten
- * gedruckten Bauteil zugerechnet, alle weiteren rechnen ohne Pauschale.
+ * Die Maschinenpauschale zählt pro Druckplatte des ganzen Auftrags
+ * (preis.druckplatten, Standard 1), nicht pro Bauteil oder Stück: Sie wird dem
+ * ersten gedruckten Bauteil zugerechnet, alle weiteren rechnen ohne Pauschale.
  *
  * bauteile = [{ bezeichnung, filamentId, masseProStueck, supportProStueck, purgeProStueck,
  *               druckStunden, druckMinuten, konstruktionStunden, konstruktionMinuten, stueckzahl }]
- * preis    = { preisModus, rabatt, festpreis }
+ * preis    = { preisModus, rabatt, festpreis, druckplatten }
  */
 function berechneAngebot(bauteile, preis, einstellungen) {
+  const druckplatten = preis.druckplatten || 1;
+  const mitPauschale = { ...einstellungen, maschinenPauschale: einstellungen.maschinenPauschale * druckplatten };
   const ohnePauschale = { ...einstellungen, maschinenPauschale: 0 };
   let pauschaleVergeben = false;
   const teile = bauteile.map(b => {
-    const t = berechnePreis({ ...b, preisModus: 'rabatt', rabatt: 0 }, pauschaleVergeben ? ohnePauschale : einstellungen);
+    const t = berechnePreis({ ...b, preisModus: 'rabatt', rabatt: 0 }, pauschaleVergeben ? ohnePauschale : mitPauschale);
     if (t.maschinenPauschale > 0) pauschaleVergeben = true;
     return t;
   });
@@ -217,6 +220,7 @@ function berechneAngebot(bauteile, preis, einstellungen) {
     ...summen,
     ...angepasst,
     stueckzahlGesamt,
+    druckplatten,
     // Preis pro Stück ist nur bei einem einzigen Bauteil eindeutig
     preisProStueck: bauteile.length === 1 ? angepasst.endpreis / bauteile[0].stueckzahl : null
   };
@@ -272,7 +276,8 @@ const AUFTRAG_REGELN = {
   konstruktionMinuten: { min: 0, max: 59 },
   stueckzahl:          { min: 1, ganzzahl: true, leer: 1 },
   rabatt:              { min: 0, max: 100 },
-  festpreis:           { minExklusiv: 0 }
+  festpreis:           { minExklusiv: 0 },
+  druckplatten:        { min: 1, ganzzahl: true, leer: 1 }
 };
 
 /* Prüfregeln der Zahlen-Einstellungen (Schlüssel = Feld in einstellungen und id im HTML) */
@@ -438,7 +443,7 @@ function erstelleVorgang({ bauteile, preis, eingaben, einstellungen, bezeichnung
     kunde: { name: (kunde.name || '').trim(), adresse: (kunde.adresse || '').trim() },
     positionen,
     preis: { preisModus: r.preisModus, rabatt: r.preisModus === 'rabatt' ? r.rabattProzent : 0,
-      festpreis: r.preisModus === 'festpreis' ? r.endpreis : null },
+      festpreis: r.preisModus === 'festpreis' ? r.endpreis : null, druckplatten: r.druckplatten },
     gewinnaufschlag: einstellungen.gewinnaufschlag,
     ergebnis: {
       materialkosten: r.materialkosten,

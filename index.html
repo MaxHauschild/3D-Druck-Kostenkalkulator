@@ -123,6 +123,14 @@
 
           <!-- Gilt für alle Bauteile zusammen -->
           <div class="preis-bereich">
+            <div class="feld-paar" data-modus="pauschal">
+              <div class="feld">
+                <label for="druckplatten">Druckplatten</label>
+                <div class="eingabe"><input type="text" inputmode="numeric" id="druckplatten" value="1" placeholder="1"><span class="einheit">Stk.</span></div>
+                <small class="fehler" aria-live="polite"></small>
+              </div>
+            </div>
+            <small class="nebenwert umbruch preis-hinweis" data-modus="pauschal">Pauschale pro Platte – auf wie vielen Platten der ganze Auftrag gedruckt wird (z. B. 100 Teile auf 2 Platten).</small>
             <div class="feld">
               <div class="label-zeile">
                 <label for="rabatt" id="preis-label">Rabatt</label>
@@ -249,7 +257,7 @@
           <legend>Maschinenkosten berechnen</legend>
           <label class="modus-option">
             <input type="radio" name="maschinenModus" value="pauschal">
-            <span><strong>Pauschal</strong><small>Fester Betrag einmal pro Auftrag + Strom nach Druckzeit</small></span>
+            <span><strong>Pauschal</strong><small>Fester Betrag pro Druckplatte + Strom nach Druckzeit</small></span>
           </label>
           <label class="modus-option">
             <input type="radio" name="maschinenModus" value="detailliert">
@@ -258,7 +266,7 @@
         </fieldset>
 
         <div class="feld" data-modus="pauschal">
-          <label for="maschinenPauschale">Pauschale pro Druck <span class="optional">einmal pro Auftrag, egal wie viele Teile</span></label>
+          <label for="maschinenPauschale">Pauschale pro Druckplatte <span class="optional">Anzahl Platten bei der Kalkulation</span></label>
           <div class="eingabe"><input type="text" inputmode="decimal" id="maschinenPauschale"><span class="einheit">€</span></div>
           <small class="fehler"></small>
         </div>
@@ -292,7 +300,7 @@
         <div class="maschinensatz">
           <h4>Maschinenkosten</h4>
           <dl class="posten">
-            <div class="unterposten" data-modus="pauschal"><dt>Pauschale pro Druck</dt><dd id="ms-pauschale">–</dd></div>
+            <div class="unterposten" data-modus="pauschal"><dt>Pauschale pro Druckplatte</dt><dd id="ms-pauschale">–</dd></div>
             <div class="unterposten" data-modus="detailliert"><dt>Abnutzung</dt><dd id="ms-abnutzung">–</dd></div>
             <div class="unterposten" data-modus="detailliert"><dt>Wartung</dt><dd id="ms-wartung">–</dd></div>
             <div class="unterposten"><dt>Strom</dt><dd id="ms-strom">–</dd></div>
