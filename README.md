@@ -98,7 +98,7 @@ Materialkosten      = materialProStück × Stückzahl × preisProGramm
 
 Strom pro Stunde    = Leistung (W) / 1000 × Strompreis (€/kWh)
 Maschinenkosten
-  pauschal:           Pauschale × Stückzahl + Druckzeit × Stückzahl × Strom pro Stunde
+  pauschal:           Pauschale (einmal pro Auftrag) + Druckzeit × Stückzahl × Strom pro Stunde
   detailliert:        Druckzeit × Stückzahl × (Abnutzung + Wartung + Strom pro Stunde)
                       mit Abnutzung = Anschaffungspreis / Lebensdauer in Stunden
 

@@ -129,13 +129,13 @@
         }
       },
       {
-        titel: 'Test 8 – Pauschal: wie Test 2, Pauschale zählt pro Stück',
+        titel: 'Test 8 – Pauschal: wie Test 2, Pauschale zählt nur einmal (nicht pro Stück)',
         einstellungen: pauschalEinstellungen(),
         auftrag: auftrag({ masseProStueck: 50, druckStunden: 4, konstruktionStunden: 1, stueckzahl: 10, rabatt: 10 }),
         erwartet: {
-          // 10 × 2,00 € + 40 h × 0,0525 €/h = 22,10 €
-          maschinenPauschale: 20.00, maschinenStrom: 2.10, maschinenkosten: 22.10,
-          selbstkosten: 57.10, listenpreis: 74.23, rabattBetrag: 7.42, endpreis: 66.81, gewinn: 9.71, preisProStueck: 6.68
+          // 2,00 € einmal + 40 h × 0,0525 €/h = 4,10 €
+          maschinenPauschale: 2.00, maschinenStrom: 2.10, maschinenkosten: 4.10,
+          selbstkosten: 39.10, listenpreis: 50.83, rabattBetrag: 5.08, endpreis: 45.75, gewinn: 6.65, preisProStueck: 4.57
         }
       },
       {
@@ -342,6 +342,11 @@
       ['Bauteile: Gewinn 5,41 €', () => runde2(zweiBauteile().gewinn), 5.41],
       ['Bauteile: Stückzahl gesamt 4, kein Preis pro Stück', () =>
         zweiBauteile().stueckzahlGesamt === 4 && zweiBauteile().preisProStueck === null, true],
+      ['Bauteile pauschal: Pauschale nur einmal für alle Bauteile (2,00 €)', () => runde2(berechneAngebot(zweiBauteileListe(),
+        { preisModus: 'rabatt', rabatt: 0 }, pauschalEinstellungen()).maschinenPauschale), 2],
+      ['Bauteile pauschal: Pauschale beim ersten gedruckten Bauteil', () => berechneAngebot(
+        [bauteil({ konstruktionStunden: 1 }), bauteil({ masseProStueck: 10 }), bauteil({ masseProStueck: 20 })],
+        { preisModus: 'rabatt', rabatt: 0 }, pauschalEinstellungen()).teile.map(t => t.maschinenPauschale).join(','), '0,2,0'],
       ['Bauteile: Festpreis gilt für die Summe', () => runde2(berechneAngebot(zweiBauteileListe(),
         { preisModus: 'festpreis', festpreis: 40 }, standardEinstellungen()).endpreis), 40],
       ['Bauteile: jedes Bauteil mit eigenem Filament', () => {

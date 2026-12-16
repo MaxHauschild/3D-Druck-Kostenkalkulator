@@ -546,9 +546,7 @@ function aktualisiere() {
   for (const el of auswertung.querySelectorAll('[data-material-detail]')) el.hidden = !mitZusatz;
   setzeText('r-maschine', formatEuro(r.maschinenkosten));
   setzeText('r-pauschale', formatEuro(r.maschinenPauschale));
-  setzeText('r-pauschale-text', r.maschinenPauschale > 0
-    ? `(${formatZahl(r.maschinenPauschale / daten.einstellungen.maschinenPauschale)} × ` +
-      `${formatEuro(daten.einstellungen.maschinenPauschale)})` : '');
+  setzeText('r-pauschale-text', r.maschinenPauschale > 0 ? '(einmal pro Auftrag)' : '');
   setzeText('r-abnutzung', formatEuro(r.maschinenAbnutzung));
   setzeText('r-wartung', formatEuro(r.maschinenWartung));
   setzeText('r-strom', formatEuro(r.maschinenStrom));

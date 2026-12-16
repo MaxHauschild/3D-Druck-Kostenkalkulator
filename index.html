@@ -249,7 +249,7 @@
           <legend>Maschinenkosten berechnen</legend>
           <label class="modus-option">
             <input type="radio" name="maschinenModus" value="pauschal">
-            <span><strong>Pauschal</strong><small>Fester Betrag pro Druck + Strom nach Druckzeit</small></span>
+            <span><strong>Pauschal</strong><small>Fester Betrag einmal pro Auftrag + Strom nach Druckzeit</small></span>
           </label>
           <label class="modus-option">
             <input type="radio" name="maschinenModus" value="detailliert">
@@ -258,7 +258,7 @@
         </fieldset>
 
         <div class="feld" data-modus="pauschal">
-          <label for="maschinenPauschale">Pauschale pro Druck <span class="optional">je gedrucktem Stück</span></label>
+          <label for="maschinenPauschale">Pauschale pro Druck <span class="optional">einmal pro Auftrag, egal wie viele Teile</span></label>
           <div class="eingabe"><input type="text" inputmode="decimal" id="maschinenPauschale"><span class="einheit">€</span></div>
           <small class="fehler"></small>
         </div>

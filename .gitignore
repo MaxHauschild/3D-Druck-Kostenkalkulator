@@ -2,3 +2,6 @@
 
 # Persönliche Daten (Einstellungen, Kunden, Aufträge, Angebote) – nur lokal
 preisrechner-daten.json
+
+# Deploy-Skript mit Adresse und Benutzer des Raspberry Pi
+deploy.sh

@@ -59,7 +59,7 @@ Eine kleine Web-Anwendung, die für einen 3D-Druck-Auftrag automatisch die **Sel
 |-------------|--------------|
 | Stundensatz Konstruktion | 25,00 €/h |
 | Maschinenkosten-Modus | detailliert (Alternative: pauschal) |
-| Maschinenpauschale (nur Modus pauschal) | 2,00 € pro Druck (Stück) |
+| Maschinenpauschale (nur Modus pauschal) | 2,00 € einmal pro Auftrag (nicht pro Teil/Stück) |
 | Anschaffungspreis Drucker | 600,00 € |
 | Erwartete Lebensdauer Drucker | 3000 h |
 | Wartungskosten | 0,10 €/h |
@@ -106,7 +106,7 @@ konstruktionStunden  = stunden + minuten / 60          (pro Auftrag)
 materialProStueck    = masseProStueck + supportProStueck + purgeProStueck   (g)
 materialkosten       = materialProStueck * stueckzahl * preisProGramm
 maschinenkosten      = druckzeitStunden * stueckzahl * maschinenStundensatz
-                       (Modus pauschal: pauschale * stueckzahl + druckzeitStunden * stueckzahl * stromProStunde;
+                       (Modus pauschal: pauschale (einmal pro Auftrag) + druckzeitStunden * stueckzahl * stromProStunde;
                         keine Pauschale, wenn weder Druckzeit noch Material > 0)
 konstruktionskosten  = konstruktionStunden * stundensatzKonstruktion
 

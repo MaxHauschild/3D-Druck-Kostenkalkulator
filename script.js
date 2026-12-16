@@ -24,7 +24,7 @@ function standardEinstellungen() {
     // Maschinenkosten: 'detailliert' = Abnutzung + Wartung + Strom pro Stunde,
     //                  'pauschal'    = fester Betrag pro Druck + Strom pro Stunde
     maschinenModus: 'detailliert',
-    maschinenPauschale: 2,         // € pro Druck (Stück), nur im Modus 'pauschal'
+    maschinenPauschale: 2,         // € einmal pro Druckauftrag, nur im Modus 'pauschal'
     anschaffungspreis: 600,        // €
     lebensdauerStunden: 3000,      // h
     wartungProStunde: 0.10,        // €/h
@@ -105,12 +105,13 @@ function berechnePreis(auftrag, einstellungen) {
 
   // Maschinenkosten: Strom wird immer nach Druckzeit berechnet.
   // Detailliert: zusätzlich Abnutzung + Wartung pro Stunde.
-  // Pauschal: zusätzlich ein fester Betrag pro gedrucktem Stück (nur wenn gedruckt wird).
+  // Pauschal: zusätzlich ein fester Betrag einmal pro Druckauftrag – unabhängig von der
+  // Stückzahl (nur wenn gedruckt wird). Bei mehreren Bauteilen zählt sie nur einmal (berechneAngebot).
   const pauschal = einstellungen.maschinenModus === 'pauschal';
   const wirdGedruckt = druckzeitStunden > 0 || materialProStueck > 0;
   const maschinenAbnutzung = pauschal ? 0 : maschinenStunden * satz.abnutzung;
   const maschinenWartung = pauschal ? 0 : maschinenStunden * satz.wartung;
-  const maschinenPauschale = pauschal && wirdGedruckt ? einstellungen.maschinenPauschale * stueckzahl : 0;
+  const maschinenPauschale = pauschal && wirdGedruckt ? einstellungen.maschinenPauschale : 0;
   const maschinenStrom = maschinenStunden * satz.strom;
   const maschinenkosten = maschinenAbnutzung + maschinenWartung + maschinenPauschale + maschinenStrom;
   const konstruktionskosten = konstruktionStunden * einstellungen.stundensatzKonstruktion;
@@ -192,13 +193,21 @@ const SUMMEN_FELDER = [
  * Berechnet ein Angebot bzw. einen Auftrag mit mehreren Bauteilen.
  * Jedes Bauteil wird wie mit berechnePreis() einzeln kalkuliert (ohne Rabatt),
  * die Kosten werden addiert. Rabatt oder Festpreis gelten für die Summe.
+ * Die Maschinenpauschale zählt nur einmal pro Auftrag: Sie wird dem ersten
+ * gedruckten Bauteil zugerechnet, alle weiteren rechnen ohne Pauschale.
  *
  * bauteile = [{ bezeichnung, filamentId, masseProStueck, supportProStueck, purgeProStueck,
  *               druckStunden, druckMinuten, konstruktionStunden, konstruktionMinuten, stueckzahl }]
  * preis    = { preisModus, rabatt, festpreis }
  */
 function berechneAngebot(bauteile, preis, einstellungen) {
-  const teile = bauteile.map(b => berechnePreis({ ...b, preisModus: 'rabatt', rabatt: 0 }, einstellungen));
+  const ohnePauschale = { ...einstellungen, maschinenPauschale: 0 };
+  let pauschaleVergeben = false;
+  const teile = bauteile.map(b => {
+    const t = berechnePreis({ ...b, preisModus: 'rabatt', rabatt: 0 }, pauschaleVergeben ? ohnePauschale : einstellungen);
+    if (t.maschinenPauschale > 0) pauschaleVergeben = true;
+    return t;
+  });
   const summen = {};
   for (const feld of SUMMEN_FELDER) summen[feld] = teile.reduce((s, t) => s + t[feld], 0);
   const stueckzahlGesamt = bauteile.reduce((s, b) => s + b.stueckzahl, 0);
